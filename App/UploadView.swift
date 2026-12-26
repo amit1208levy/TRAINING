@@ -5,22 +5,25 @@ import TrainingCore
 
 /// Adds a workout from a Strava screenshot: choose it, check what was read, confirm.
 struct UploadView: View {
-    @Binding var ledger: Ledger
+    let ledger: Ledger
 
     private enum Phase {
         case empty
         case reading
-        case read(CGImage, Workout)
+        case accepted(CGImage, Workout, WorkoutPreview)
+        case rejected(CGImage, Workout, reason: String)
         case failed(String)
     }
 
+    @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @ScaledMetric(relativeTo: .largeTitle) private var amountSize = 56.0
     @State private var phase = Phase.empty
     @State private var isPicking = false
     @State private var selection: PhotosPickerItem?
-    /// When the workout was last checked against the ledger.
-    @State private var now = Date.now
+    /// True while the screen closes, so a second tap adds nothing.
+    @State private var isAdded = false
+    @State private var saveFailed = false
 
     var body: some View {
         NavigationStack {
@@ -36,6 +39,11 @@ struct UploadView: View {
         .photosPicker(isPresented: $isPicking, selection: $selection, matching: .screenshots, preferredItemEncoding: .current)
         .onAppear { isPicking = true }
         .task(id: selection) { await readSelection() }
+        .alert("האימון לא נשמר", isPresented: $saveFailed) {
+            Button("אישור") {}
+        } message: {
+            Text("כדאי לבדוק שיש מקום פנוי באייפון ולנסות שוב.")
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -50,13 +58,10 @@ struct UploadView: View {
             }
         case .reading:
             ProgressView("קורא את הצילום")
-        case .read(let image, let workout):
-            switch Result(catching: { try ledger.preview(workout, now: now) }) {
-            case .success(let preview):
-                review(image, workout, preview)
-            case .failure(let error):
-                review(image, workout, rejectedBecause: Self.message(for: error))
-            }
+        case .accepted(let image, let workout, let preview):
+            review(image, workout, preview)
+        case .rejected(let image, let workout, let reason):
+            review(image, workout, rejectedBecause: reason)
         case .failed(let message):
             ContentUnavailableView {
                 Label("לא הצלחנו לקרוא את האימון", systemImage: "exclamationmark.triangle")
@@ -99,7 +104,7 @@ struct UploadView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            mainButton("הוספת האימון") { add(workout) }
+            MainButton("הוספת האימון") { add(workout, from: image) }
         }
     }
 
@@ -121,23 +126,18 @@ struct UploadView: View {
             details(workout)
         }
         .safeAreaInset(edge: .bottom) {
-            mainButton("בחירת צילום אחר", action: pick)
+            MainButton("בחירת צילום אחר", action: pick)
         }
     }
 
     private func details(_ workout: Workout) -> some View {
-        let calendar = ledger.weeks.calendar
-        let style = Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone)
-        return Section {
-            LabeledContent("סוג", value: workout.kind == .run ? "ריצה" : "כוח")
+        Section {
+            LabeledContent("סוג", value: workout.kind.title)
             if let meters = workout.distanceMeters {
-                let distance = Measurement(value: Double(meters) / 1000, unit: UnitLength.kilometers)
-                LabeledContent("מרחק", value: distance.formatted(.measurement(
-                    width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(0...2))
-                )))
+                LabeledContent("מרחק", value: kilometers(meters))
             }
-            LabeledContent("תאריך", value: workout.startedAt.formatted(style.weekday(.wide).day().month(.wide)))
-            LabeledContent("שעה", value: workout.startedAt.formatted(style.hour().minute()))
+            LabeledContent("תאריך", value: ledger.weeks.fullDay(workout.startedAt))
+            LabeledContent("שעה", value: ledger.weeks.time(workout.startedAt))
         }
     }
 
@@ -161,20 +161,6 @@ struct UploadView: View {
         }
     }
 
-    private func mainButton(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .fontWeight(.semibold)
-                .foregroundStyle(Color(.systemBackground))
-                .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.borderedProminent)
-        .buttonBorderShape(.capsule)
-        .controlSize(.large)
-        .padding()
-        .background(.bar)
-    }
-
     // MARK: Actions
 
     private func pick() {
@@ -183,11 +169,19 @@ struct UploadView: View {
         isPicking = true
     }
 
-    private func add(_ workout: Workout) {
-        // If the week ended while this was open, the screen now shows why it can't be added.
-        now = .now
-        guard (try? ledger.add(workout, now: now)) != nil else { return }
-        dismiss()
+    private func add(_ workout: Workout, from image: CGImage) {
+        guard !isAdded else { return }
+        do {
+            try store.update { try $0.add(workout, now: .now) }
+            isAdded = true
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            dismiss()
+        } catch let rejection as WorkoutRejection {
+            // For example, the week ended while this was open.
+            phase = .rejected(image, workout, reason: Self.message(for: rejection))
+        } catch {
+            saveFailed = true
+        }
     }
 
     private func readSelection() async {
@@ -196,8 +190,11 @@ struct UploadView: View {
         do {
             let (image, workout) = try await Self.read(selection, weeks: ledger.weeks)
             guard !Task.isCancelled else { return }
-            now = .now
-            phase = .read(image, workout)
+            do {
+                phase = .accepted(image, workout, try ledger.preview(workout, now: .now))
+            } catch {
+                phase = .rejected(image, workout, reason: Self.message(for: error))
+            }
         } catch {
             guard !Task.isCancelled else { return }
             phase = .failed(Self.message(for: error))
@@ -233,8 +230,4 @@ struct UploadView: View {
             "אי אפשר לפתוח את התמונה. כדאי לנסות צילום אחר."
         }
     }
-}
-
-#Preview {
-    UploadView(ledger: .constant(Ledger(goals: Goals(run: 2, strength: 1), pay: PayRules(run: .perKilometer(500), strength: 4000))))
 }
