@@ -71,25 +71,37 @@ public enum OverspendPolicy: String, Codable, CaseIterable, Sendable {
 /// usable amount; it does not count until someone fills it in.
 public struct Expense: Codable, Equatable, Identifiable, Sendable {
     public static let maxAmount: Agorot = 10_000_000
-    public static let maxMerchantLength = 80
+    public static let maxTextLength = 80
 
     public let id: UUID
     public let paidAt: Date
     public let merchant: String
     public internal(set) var amount: Agorot?
+    /// What arrived in place of a usable amount, such as "US$5.00".
+    public let unreadAmount: String?
 
     public init(id: UUID = UUID(), paidAt: Date, merchant: String, amount: Agorot?) {
+        self.init(id: id, paidAt: paidAt, merchant: merchant, amount: amount, unreadAmount: nil)
+    }
+
+    /// A payment as Shortcuts passes it on, with the amount as text.
+    public init(paidAt: Date, merchant: String?, amountText: String?) {
+        let amount = amountText.flatMap(agorot(from:)).flatMap { $0 > 0 ? $0 : nil }
+        let unread = amount == nil ? Self.clean(amountText ?? "") : ""
+        self.init(id: UUID(), paidAt: paidAt, merchant: merchant ?? "", amount: amount, unreadAmount: unread.isEmpty ? nil : unread)
+    }
+
+    private init(id: UUID, paidAt: Date, merchant: String, amount: Agorot?, unreadAmount: String?) {
         self.id = id
         self.paidAt = paidAt
         self.merchant = Self.clean(merchant)
-        self.amount = amount.flatMap { Self.isValid($0) ? $0 : nil }
+        self.amount = amount.flatMap { (1...Self.maxAmount).contains($0) ? $0 : nil }
+        self.unreadAmount = unreadAmount
     }
-
-    static func isValid(_ amount: Agorot) -> Bool { (1...maxAmount).contains(amount) }
 
     private static func clean(_ text: String) -> String {
         let visible = text.unicodeScalars.map { CharacterSet.controlCharacters.contains($0) ? " " : String($0) }.joined()
         let words = visible.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        return String(words.prefix(maxMerchantLength))
+        return String(words.prefix(maxTextLength))
     }
 }

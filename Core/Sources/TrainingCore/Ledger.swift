@@ -8,10 +8,34 @@ public enum WorkoutRejection: Error, Equatable, Sendable {
     case invalidDistance
 }
 
+/// A workout with what it added to the balance.
+public struct CountedWorkout: Equatable, Identifiable, Sendable {
+    public let workout: Workout
+    public let amount: Agorot
+    /// The amount is one and a half times the usual one.
+    public let hasBonus: Bool
+    /// No two workouts start at the same time.
+    public var id: Date { workout.startedAt }
+}
+
+public struct DayTotal: Equatable, Identifiable, Sendable {
+    /// Midnight at the start of the day.
+    public let day: Date
+    public let spent: Agorot
+    public var id: Date { day }
+}
+
 public struct WeekSummary: Equatable, Sendable {
     public let weekStart: Date
+    public let lastDay: Date
     public let goals: Goals
     public let done: [WorkoutKind: Int]
+    /// In the order they were done.
+    public let workouts: [CountedWorkout]
+    /// The week's payments, and older ones that still wait for an amount. Newest first.
+    public let expenses: [Expense]
+    /// Seven days, starting with the first day of the week.
+    public let spentByDay: [DayTotal]
     /// The balance the week started with.
     public let carriedOver: Agorot
     public let earned: Agorot
@@ -66,6 +90,9 @@ public struct Ledger: Codable, Equatable, Sendable {
         let week = weeks.weekStart(of: date)
         return goalChanges.last { $0.from <= week }?.goals ?? goalChanges[0].goals
     }
+
+    /// The goals as last chosen. They may be waiting for next week to start.
+    public var chosenGoals: Goals { goalChanges[goalChanges.count - 1].goals }
 
     /// Takes effect next week, so a goal can't be lowered midweek to reach the bonus.
     public mutating func setGoals(_ goals: Goals, now: Date) {
@@ -131,10 +158,11 @@ public struct Ledger: Codable, Equatable, Sendable {
 
     public mutating func add(_ expense: Expense) { expenses.append(expense) }
 
-    /// Fills in or corrects an amount. Returns false if the amount is not valid.
+    /// Fills in or corrects an amount. Zero is for a payment that did not go
+    /// through. Returns false if the amount is not valid.
     @discardableResult
     public mutating func setAmount(_ amount: Agorot, forExpense id: UUID) -> Bool {
-        guard Expense.isValid(amount), let index = expenses.firstIndex(where: { $0.id == id }) else { return false }
+        guard (0...Expense.maxAmount).contains(amount), let index = expenses.firstIndex(where: { $0.id == id }) else { return false }
         expenses[index].amount = amount
         return true
     }
@@ -143,16 +171,23 @@ public struct Ledger: Codable, Equatable, Sendable {
 
     public func summary(now: Date) -> WeekSummary {
         let week = weeks.weekStart(of: now), next = weeks.nextWeekStart(after: now)
-        let current = entries.filter { $0.uploadedAt <= now && weeks.weekStart(of: $0.workout.startedAt) == week }
+        let days = weeks.days(ofWeekStarting: week)
         let goals = goals(at: now)
+        let workouts = Self.counted(entries.filter { $0.uploadedAt <= now && weeks.weekStart(of: $0.workout.startedAt) == week }, goals: goals)
         let done = Dictionary(uniqueKeysWithValues: WorkoutKind.allCases.map { kind in
-            (kind, current.filter { $0.workout.kind == kind }.count)
+            (kind, workouts.filter { $0.workout.kind == kind }.count)
         })
-        let spent = expenses.filter { $0.paidAt >= week && $0.paidAt < next && $0.paidAt <= now }.compactMap(\.amount).reduce(0, +)
+        let paid = expenses.filter { $0.paidAt >= week && $0.paidAt < next && $0.paidAt <= now }
+        let waiting = expenses.filter { $0.paidAt < week && $0.amount == nil }
         let result = balance(at: now)
         return WeekSummary(
-            weekStart: week, goals: goals, done: done, carriedOver: result.carriedOver,
-            earned: Self.total(current, goals: goals), spent: spent, balance: result.balance,
+            weekStart: week, lastDay: days[6], goals: goals, done: done, workouts: workouts,
+            expenses: (waiting + paid).sorted { $0.paidAt > $1.paidAt },
+            spentByDay: days.map { day in
+                DayTotal(day: day, spent: paid.filter { weeks.calendar.isDate($0.paidAt, inSameDayAs: day) }.compactMap(\.amount).reduce(0, +))
+            },
+            carriedOver: result.carriedOver, earned: workouts.reduce(0) { $0 + $1.amount },
+            spent: paid.compactMap(\.amount).reduce(0, +), balance: result.balance,
             bonusIsOn: Self.goalsAreMet(goals, done: done)
         )
     }
@@ -164,16 +199,18 @@ public struct Ledger: Codable, Equatable, Sendable {
 
     /// Goes through the week in the order the workouts were done, not uploaded,
     /// so the order of uploads can't change what the week is worth.
-    private static func total(_ entries: [Entry], goals: Goals) -> Agorot {
+    private static func counted(_ entries: [Entry], goals: Goals) -> [CountedWorkout] {
         var done: [WorkoutKind: Int] = [:]
-        var sum = 0
-        for entry in entries.sorted(by: { $0.workout.startedAt < $1.workout.startedAt }) {
+        return entries.sorted { $0.workout.startedAt < $1.workout.startedAt }.map { entry in
             let kind = entry.workout.kind
             let bonus = goals[kind] > 0 && goalsAreMet(goals, done: done)
-            sum += amount(entry, bonus: bonus)
             done[kind, default: 0] += 1
+            return CountedWorkout(workout: entry.workout, amount: amount(entry, bonus: bonus), hasBonus: bonus)
         }
-        return sum
+    }
+
+    private static func total(_ entries: [Entry], goals: Goals) -> Agorot {
+        counted(entries, goals: goals).reduce(0) { $0 + $1.amount }
     }
 
     /// With no goals at all there is nothing to go beyond, so no bonus.
