@@ -17,9 +17,9 @@ targets:
       - App
     settings:
       base:
-        # Placeholders: CI replaces both with the values of the app registered
-        # in App Store Connect (see scripts/asc_app_info.py).
-        PRODUCT_BUNDLE_IDENTIFIER: com.example.trainingapp
+        # CI sets both from the app registered in App Store Connect
+        # (see scripts/asc_app_info.py).
+        PRODUCT_BUNDLE_IDENTIFIER: com.amitlevy.training
         APP_DISPLAY_NAME: Training
         INFOPLIST_FILE: Config/Info.plist
         TARGETED_DEVICE_FAMILY: "1"

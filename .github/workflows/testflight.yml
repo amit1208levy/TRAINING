@@ -63,7 +63,8 @@ jobs:
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          BUNDLE_ID_OVERRIDE: ${{ vars.BUNDLE_ID }}
+          # The app's bundle ID; a repository variable named BUNDLE_ID overrides it.
+          BUNDLE_ID_OVERRIDE: ${{ vars.BUNDLE_ID || 'com.amitlevy.training' }}
         run: |
           python -m pip install --quiet "pyjwt[crypto]==2.10.1"
           python scripts/asc_app_info.py >> "$GITHUB_ENV"
