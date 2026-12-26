@@ -83,10 +83,23 @@ jobs:
           python -m pip install --quiet "pyjwt[crypto]==2.10.1"
           python scripts/asc_app_info.py >> "$GITHUB_ENV"
 
+      # App Store Connect only accepts builds made with Xcode 26 or later, but
+      # the runner's default Xcode can be older: pick the newest one installed.
+      - name: Select Xcode
+        run: |
+          ls -d /Applications/Xcode_*.app
+          newest=$(ls -d /Applications/Xcode_*.app | grep -E 'Xcode_[0-9.]+\.app$' | sort -V | tail -1)
+          major=$(basename "$newest" .app | sed -E 's/Xcode_([0-9]+).*/\1/')
+          if [ -z "$newest" ] || [ "$major" -lt 26 ]; then
+            echo "::error::Xcode 26 or later is required to upload to App Store Connect, and this runner has none."
+            exit 1
+          fi
+          sudo xcode-select -s "$newest/Contents/Developer"
+          xcodebuild -version
+
       - name: Generate the Xcode project
         run: |
           brew install xcodegen
-          xcodebuild -version
           xcodegen generate
 
       - name: Archive
