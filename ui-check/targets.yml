@@ -1,0 +1,18 @@
+  UICheck:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [ui-check/UICheck.swift]
+    dependencies:
+      - target: TrainingApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.amitlevy.training.uicheck
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  UICheck:
+    build:
+      targets:
+        TrainingApp: all
+        UICheck: [test]
+    test:
+      targets: [UICheck]
