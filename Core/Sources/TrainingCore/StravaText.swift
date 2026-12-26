@@ -128,6 +128,7 @@ public struct StravaText: Equatable, Sendable {
     }
 
     /// "December 24, 2026 at 8:10 PM", "24 December 2026 at 20:10", "Today at 8:10 PM".
+    /// Reading sometimes loses a space, as in "June 12,2026".
     private static func timestamp(_ text: String) -> Timestamp? {
         let pattern = #/
             \b (?: (today|yesterday)
