@@ -114,7 +114,7 @@ final class ScreenshotTests: XCTestCase {
     // MARK: Tests
 
     /// Each level is tested alone, so the second one is known to work when it is needed.
-    func testRun() async throws {
+    func testReadsRun() async throws {
         for dark in [false, true] {
             for level in levels {
                 let workout = try await screenshot(run, dark: dark).workout(readingWith: [level])
@@ -123,7 +123,7 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
-    func testStrength() async throws {
+    func testReadsStrength() async throws {
         for dark in [false, true] {
             for level in levels {
                 let workout = try await screenshot(gym(date: "December 24, 2026 at 8:10 PM"), dark: dark).workout(readingWith: [level])

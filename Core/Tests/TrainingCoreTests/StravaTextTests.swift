@@ -46,13 +46,13 @@ final class StravaTextTests: XCTestCase {
 
     // MARK: The two layouts
 
-    func testRun() throws {
+    func testReadsRun() throws {
         let screenshot = read(run())
         XCTAssertTrue(screenshot.isComplete)
         XCTAssertEqual(try screenshot.workout(), Workout(kind: .run, startedAt: at(2026, 12, 18, 6, 7), distanceMeters: 10_010))
     }
 
-    func testStrength() throws {
+    func testReadsStrength() throws {
         let screenshot = read(gym())
         XCTAssertTrue(screenshot.isComplete)
         XCTAssertEqual(try screenshot.workout(), Workout(kind: .strength, startedAt: at(2026, 12, 24, 20, 10)))
