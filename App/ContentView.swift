@@ -1,33 +1,46 @@
 import SwiftUI
+import TrainingCore
 
-/// Placeholder screen for the first TestFlight build. It only proves that the
-/// build and upload pipeline works; the real features come later.
+/// Placeholder for the week screen, so adding a workout can be tried on a phone.
 struct ContentView: View {
-    private var appName: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Training"
-    }
+    /// Example goals and amounts, kept only while the app is open. The settings
+    /// screen and storage on the device will replace them.
+    @State private var ledger = Ledger(goals: Goals(run: 2, strength: 1), pay: PayRules(run: .perKilometer(500), strength: 4000))
+    @State private var isAddingWorkout = false
 
     private var versionText: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
-        return "Test build \(version) (\(build))"
+        return "גרסת ניסיון \(version) (\(build))"
     }
 
     var body: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "figure.strengthtraining.traditional")
-                .font(.system(size: 64))
-                .foregroundStyle(.green)
-            Text(appName)
-                .font(.largeTitle.bold())
-            Text("Train. Earn. Spend.")
-                .font(.title3)
-            Text(versionText)
-                .font(.footnote)
+        VStack(spacing: 8) {
+            Spacer()
+            Text("יתרה")
                 .foregroundStyle(.secondary)
+            Text(shekels(ledger.summary(now: .now).balance))
+                .font(.system(.largeTitle, weight: .bold))
+            Button("אימון חדש", systemImage: "plus") { isAddingWorkout = true }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.large)
+                .padding(.top, 16)
+            Spacer()
+            VStack(spacing: 8) {
+                Text("לניסיון: יעד של שתי ריצות ואימון כוח אחד, 5 ₪ לק״מ ו-40 ₪ לאימון כוח. מה שנוסף נמחק כשסוגרים את האפליקציה.")
+                Text(versionText)
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
         }
-        .multilineTextAlignment(.center)
         .padding()
+        .tint(.primary)
+        .sheet(isPresented: $isAddingWorkout) {
+            UploadView(ledger: $ledger)
+                .tint(.primary)
+        }
     }
 }
 

@@ -1,0 +1,22 @@
+name: Core tests
+
+# The money rules in Core/ need no Mac and no secrets, so they are tested on
+# Linux, which starts and runs faster than a macOS build.
+on:
+  push:
+    branches: [main]
+    paths: ["Core/**", ".github/workflows/core-tests.yml"]
+  pull_request:
+    paths: ["Core/**", ".github/workflows/core-tests.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: swift:6.0-jammy
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --package-path Core

@@ -2,6 +2,7 @@
 # with `xcodegen generate`), so the .xcodeproj itself is not committed.
 name: TrainingApp
 options:
+  developmentLanguage: he
   deploymentTarget:
     iOS: "17.0"
 settings:
@@ -9,12 +10,20 @@ settings:
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
+packages:
+  TrainingCore:
+    path: Core
 targets:
   TrainingApp:
     type: application
     platform: iOS
     sources:
       - App
+    dependencies:
+      - package: TrainingCore
+        product: TrainingCore
+      - package: TrainingCore
+        product: ScreenshotReader
     settings:
       base:
         # CI sets both from the app registered in App Store Connect

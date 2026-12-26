@@ -1,0 +1,27 @@
+name: Screenshot tests
+
+# Reading screenshots uses Apple's Vision, so these tests need a Mac. They run
+# only when the reader changes, because Mac machines are few and slow to get.
+on:
+  pull_request:
+    paths:
+      - "Core/Package.swift"
+      - "Core/Sources/ScreenshotReader/**"
+      - "Core/Sources/TrainingCore/StravaText.swift"
+      - "Core/Tests/ScreenshotReaderTests/**"
+      - ".github/workflows/screenshot-tests.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --package-path Core --filter ScreenshotReaderTests
