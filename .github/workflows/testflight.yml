@@ -2,10 +2,24 @@ name: iOS build and TestFlight
 
 # Pull requests: build and sign the app (no upload) to check that it works.
 # Push to main or a manual run: build, sign and upload to TestFlight.
+# Only changes to the app, its build setup or this workflow start a build;
+# documentation-only changes (CLAUDE.md, README.md) do not.
 on:
   push:
     branches: [main]
+    paths:
+      - "App/**"
+      - "Config/**"
+      - "project.yml"
+      - "scripts/**"
+      - ".github/workflows/testflight.yml"
   pull_request:
+    paths:
+      - "App/**"
+      - "Config/**"
+      - "project.yml"
+      - "scripts/**"
+      - ".github/workflows/testflight.yml"
   workflow_dispatch:
 
 permissions:
