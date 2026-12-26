@@ -9,6 +9,8 @@ on:
     branches: [main]
     paths:
       - "App/**"
+      - "Core/Package.swift"
+      - "Core/Sources/**"
       - "Config/**"
       - "project.yml"
       - "scripts/**"
@@ -16,6 +18,8 @@ on:
   pull_request:
     paths:
       - "App/**"
+      - "Core/Package.swift"
+      - "Core/Sources/**"
       - "Config/**"
       - "project.yml"
       - "scripts/**"
