@@ -119,8 +119,9 @@ final class ScreenshotTests: XCTestCase {
         // Each level is tested alone, so the second one is known to work when it is needed.
         for level in levels {
             let workout = try? await screenshot.workout(readingWith: [level])
+            let found = try Screenshot.lines(in: screenshot.image, level: level).map(\.text).joined(separator: " | ")
+            print("DIAG \(workout == expected ? "ok" : "BAD") dark: \(dark) level: \(level.rawValue) read: \(found)")
             if workout != expected {
-                let found = try Screenshot.lines(in: screenshot.image, level: level).map(\.text).joined(separator: " | ")
                 XCTFail("dark: \(dark), level: \(level.rawValue), result: \(String(describing: workout)), read: \(found)", line: line)
             }
         }
