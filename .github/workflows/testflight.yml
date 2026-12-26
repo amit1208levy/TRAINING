@@ -1,0 +1,124 @@
+name: iOS build and TestFlight
+
+# Pull requests: build and sign the app (no upload) to check that it works.
+# Push to main or a manual run: build, sign and upload to TestFlight.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      DESTINATION: ${{ github.event_name == 'pull_request' && 'export' || 'upload' }}
+      BUILD_NUMBER: ${{ github.run_number }}
+      ARCHIVE_PATH: ${{ runner.temp }}/TrainingApp.xcarchive
+      EXPORT_PATH: ${{ runner.temp }}/export
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          missing=0
+          for name in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing repository secret: $name"
+              missing=1
+            fi
+          done
+          if ! grep -q "BEGIN PRIVATE KEY" <<< "$ASC_PRIVATE_KEY"; then
+            echo "::error::ASC_PRIVATE_KEY does not look like a .p8 file. Paste the whole file, including the BEGIN and END lines."
+            missing=1
+          fi
+          exit $missing
+
+      - name: Install App Store Connect key
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          umask 077
+          key_path="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s\n' "$ASC_PRIVATE_KEY" | tr -d '\r' > "$key_path"
+          echo "ASC_KEY_PATH=$key_path" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Look up the app in App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          BUNDLE_ID_OVERRIDE: ${{ vars.BUNDLE_ID }}
+        run: |
+          python -m pip install --quiet "pyjwt[crypto]==2.10.1"
+          python scripts/asc_app_info.py >> "$GITHUB_ENV"
+
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          xcodebuild -version
+          xcodegen generate
+
+      - name: Archive
+        run: |
+          xcodebuild archive \
+            -project TrainingApp.xcodeproj \
+            -scheme TrainingApp \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$ARCHIVE_PATH" \
+            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            APP_DISPLAY_NAME="$APP_NAME" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Sign and ${{ env.DESTINATION }}
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          plist="$RUNNER_TEMP/ExportOptions.plist"
+          /usr/libexec/PlistBuddy -c "Add :method string app-store-connect" "$plist"
+          /usr/libexec/PlistBuddy -c "Add :destination string $DESTINATION" "$plist"
+          /usr/libexec/PlistBuddy -c "Add :signingStyle string automatic" "$plist"
+          /usr/libexec/PlistBuddy -c "Add :teamID string $APPLE_TEAM_ID" "$plist"
+          /usr/libexec/PlistBuddy -c "Add :uploadSymbols bool true" "$plist"
+          /usr/libexec/PlistBuddy -c "Add :manageAppVersionAndBuildNumber bool false" "$plist"
+          xcodebuild -exportArchive \
+            -archivePath "$ARCHIVE_PATH" \
+            -exportOptionsPlist "$plist" \
+            -exportPath "$EXPORT_PATH" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: Summary
+        run: |
+          if [ "$DESTINATION" = "upload" ]; then
+            echo "Uploaded build $BUILD_NUMBER of $APP_NAME to TestFlight. Apple takes a few minutes to process it." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Built and signed build $BUILD_NUMBER of $APP_NAME (not uploaded: pull request run)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8
