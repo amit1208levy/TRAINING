@@ -45,7 +45,7 @@ public struct Screenshot {
         return try text.workout()
     }
 
-    private static func lines(in image: CGImage, level: VNRequestTextRecognitionLevel) throws -> [TextLine] {
+    static func lines(in image: CGImage, level: VNRequestTextRecognitionLevel) throws -> [TextLine] {
         let request = VNRecognizeTextRequest()
         // On iOS 27 the newest accurate model drops and garbles lines, so this uses
         // the one before it. The fast model did not change.
