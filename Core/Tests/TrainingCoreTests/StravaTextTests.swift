@@ -12,7 +12,7 @@ final class StravaTextTests: XCTestCase {
 
     /// Positions in a 920 by 2000 image, as measured from the top left corner.
     private func line(_ text: String, _ x: Double, _ y: Double, _ width: Double, _ height: Double = 30) -> TextLine {
-        TextLine(text, box: CGRect(x: x / 920, y: y / 2000, width: width / 920, height: height / 2000))
+        TextLine(text, left: x / 920, top: y / 2000, width: width / 920, height: height / 2000)
     }
 
     private func run(sport: String = "Run", date: String = "December 18, 2026 at 6:07 AM · Springfield,",

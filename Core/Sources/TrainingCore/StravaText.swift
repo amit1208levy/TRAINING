@@ -1,15 +1,20 @@
 import Foundation
 
-/// A line of text found in a screenshot. The box is in fractions of the
-/// image's size, measured from its top left corner.
+/// A line of text found in a screenshot. Its place is in fractions of the
+/// image's size, measured from the top left corner.
 public struct TextLine: Equatable, Sendable {
     public let text: String
-    public let box: CGRect
+    let left, right, top, bottom: Double
 
-    public init(_ text: String, box: CGRect) {
+    public init(_ text: String, left: Double, top: Double, width: Double, height: Double) {
         self.text = text
-        self.box = box
+        self.left = left
+        self.right = left + width
+        self.top = top
+        self.bottom = top + height
     }
+
+    var middle: Double { (top + bottom) / 2 }
 }
 
 public enum ScreenshotProblem: Error, Equatable, Sendable {
@@ -39,8 +44,8 @@ public struct StravaText: Equatable, Sendable {
         startedAt = stamp?.stamp.date(capturedOn: capturedOn, calendar: calendar)
         hasUnknownDay = stamp?.stamp.isRelative == true && capturedOn == nil
 
-        let header = lines.filter { line in stamp.map { line.box.midY < $0.line.box.minY } ?? false }
-        kind = header.sorted { $0.box.minY < $1.box.minY }.lazy.compactMap { Self.kind(named: $0.text) }.first
+        let header = lines.filter { line in stamp.map { line.middle < $0.line.top } ?? false }
+        kind = header.sorted { $0.top < $1.top }.lazy.compactMap { Self.kind(named: $0.text) }.first
         distanceMeters = kind == .run ? Self.distance(in: lines) : nil
     }
 
@@ -73,7 +78,7 @@ public struct StravaText: Equatable, Sendable {
 
     private static func distance(in lines: [TextLine]) -> Int? {
         let labels = lines.filter { $0.text.lowercased().filter(\.isLetter) == "distance" }
-        return labels.sorted { $0.box.minY < $1.box.minY }.lazy.compactMap { label in
+        return labels.sorted { $0.top < $1.top }.lazy.compactMap { label in
             row(below: label, in: lines).lazy.compactMap { meters($0.text) }.first
         }.first
     }
@@ -157,8 +162,8 @@ public struct StravaText: Equatable, Sendable {
 
     /// The closest row of text below a line, in the same column.
     private static func row(below line: TextLine, in lines: [TextLine]) -> [TextLine] {
-        let below = lines.filter { $0.box.midY > line.box.maxY && $0.box.minX < line.box.maxX && $0.box.maxX > line.box.minX }
-        guard let nearest = below.min(by: { $0.box.minY < $1.box.minY }) else { return [] }
-        return below.filter { $0.box.midY < nearest.box.maxY }
+        let below = lines.filter { $0.middle > line.bottom && $0.left < line.right && $0.right > line.left }
+        guard let nearest = below.min(by: { $0.top < $1.top }) else { return [] }
+        return below.filter { $0.middle < nearest.bottom }
     }
 }

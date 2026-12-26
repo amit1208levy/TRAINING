@@ -59,7 +59,7 @@ public struct Screenshot {
             guard let text = observation.topCandidates(1).first?.string else { return nil }
             // Vision measures from the bottom left corner.
             let box = observation.boundingBox
-            return TextLine(text, box: CGRect(x: box.minX, y: 1 - box.maxY, width: box.width, height: box.height))
+            return TextLine(text, left: box.minX, top: 1 - box.maxY, width: box.width, height: box.height)
         }
     }
 
