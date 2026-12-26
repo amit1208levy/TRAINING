@@ -39,7 +39,7 @@ final class LedgerTests: XCTestCase {
         XCTAssertEqual(s.done, [.run: 2, .strength: 0])
         XCTAssertFalse(s.bonusIsOn)
 
-        XCTAssertEqual(try l.preview(gym(at(24, 20, 10)), now: at(24, 21)), 4000)
+        XCTAssertEqual(try l.preview(gym(at(24, 20, 10)), now: at(24, 21)), WorkoutPreview(amount: 4000, completesGoals: true, hasBonus: false))
         try l.add(gym(at(24, 20, 10)), now: at(24, 21))
         s = l.summary(now: at(24, 21))
         XCTAssertEqual(s.balance, 10_800)
@@ -55,6 +55,19 @@ final class LedgerTests: XCTestCase {
         XCTAssertEqual(try l.add(gym(at(22)), now: at(22, 13)), 4000, "the workout that completes the goals is not extra")
         XCTAssertEqual(try l.add(run(at(23)), now: at(23, 13)), 6000)
         XCTAssertEqual(try l.add(gym(at(24)), now: at(24, 13)), 6000)
+    }
+
+    func testPreview() throws {
+        var l = ledger(run: 1, strength: 1)
+        XCTAssertEqual(try l.preview(run(at(21)), now: at(24)), WorkoutPreview(amount: 4000, completesGoals: false, hasBonus: false))
+        try l.add(run(at(21)), now: at(24))
+        try l.add(gym(at(22)), now: at(24))
+        let saved = l
+        XCTAssertEqual(try l.preview(run(at(23)), now: at(24)), WorkoutPreview(amount: 6000, completesGoals: false, hasBonus: true))
+        XCTAssertEqual(try l.preview(run(at(20)), now: at(24)), WorkoutPreview(amount: 4000, completesGoals: false, hasBonus: false),
+                       "done before the goals were met, so it is not extra")
+        XCTAssertThrowsError(try l.preview(run(at(21)), now: at(24))) { XCTAssertEqual($0 as? WorkoutRejection, .alreadyCounted) }
+        XCTAssertEqual(l, saved, "a preview must change nothing")
     }
 
     func testBonusResetsEveryWeek() throws {

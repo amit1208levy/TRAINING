@@ -22,6 +22,15 @@ public struct WeekSummary: Equatable, Sendable {
     public let bonusIsOn: Bool
 }
 
+/// What adding a workout would do, for showing it before confirming.
+public struct WorkoutPreview: Equatable, Sendable {
+    /// How much it would add to the balance.
+    public let amount: Agorot
+    public let completesGoals: Bool
+    /// The amount is one and a half times the usual one.
+    public let hasBonus: Bool
+}
+
 /// Everything the app remembers, and the rules that turn it into a balance.
 /// Only facts are stored; amounts are always worked out from them.
 public struct Ledger: Codable, Equatable, Sendable {
@@ -107,10 +116,15 @@ public struct Ledger: Codable, Equatable, Sendable {
         return earned(inWeekOf: now) - before
     }
 
-    /// What `add` would return, for showing the amount before confirming.
-    public func preview(_ workout: Workout, now: Date) throws -> Agorot {
+    public func preview(_ workout: Workout, now: Date) throws -> WorkoutPreview {
         var copy = self
-        return try copy.add(workout, now: now)
+        let amount = try copy.add(workout, now: now)
+        let usual = Self.amount(Entry(workout: workout, uploadedAt: now, pay: pay), bonus: false)
+        return WorkoutPreview(
+            amount: amount,
+            completesGoals: copy.summary(now: now).bonusIsOn && !summary(now: now).bonusIsOn,
+            hasBonus: amount > usual
+        )
     }
 
     // MARK: Expenses
