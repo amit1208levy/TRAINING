@@ -131,8 +131,8 @@ public struct StravaText: Equatable, Sendable {
     private static func timestamp(_ text: String) -> Timestamp? {
         let pattern = #/
             \b (?: (today|yesterday)
-                 | ([a-z]{3}) [a-z]* \.? \s+ (\d{1,2}) ,? \s+ (20\d{2})
-                 | (\d{1,2}) \s+ ([a-z]{3}) [a-z]* \.? ,? \s+ (20\d{2}) )
+                 | ([a-z]{3}) [a-z]* \.? \s* (\d{1,2}) (?: [.,] \s* | \s+ ) (20\d{2})
+                 | (\d{1,2}) \s* ([a-z]{3}) [a-z]* [.,]? \s* (20\d{2}) )
             \D{1,6} (\d{1,2}) [:.] (\d{2}) (?! \d ) (?: \s* ([ap]) \.? \s? m \b )?
         /#.ignoresCase()
         guard let match = text.firstMatch(of: pattern) else { return nil }
