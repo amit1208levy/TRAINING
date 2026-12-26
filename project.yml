@@ -9,12 +9,17 @@ settings:
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
+packages:
+  TrainingCore:
+    path: Core
 targets:
   TrainingApp:
     type: application
     platform: iOS
     sources:
       - App
+    dependencies:
+      - package: TrainingCore
     settings:
       base:
         # CI sets both from the app registered in App Store Connect

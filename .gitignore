@@ -25,3 +25,6 @@ xcuserdata/
 # Python
 __pycache__/
 *.pyc
+
+# Swift package build output
+.build/
