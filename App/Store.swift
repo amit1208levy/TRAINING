@@ -15,7 +15,12 @@ final class Store {
 
     struct NotSetUp: Error {}
 
-    static let shared = Store(file: LedgerFile(in: .applicationSupportDirectory))
+    static let shared: Store = {
+        #if DEBUG
+        if let sample = SampleData.file() { return Store(file: sample) }
+        #endif
+        return Store(file: LedgerFile(in: .applicationSupportDirectory))
+    }()
 
     private(set) var status = Status.firstUse
     /// The moment the screens show.

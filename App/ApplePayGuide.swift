@@ -31,31 +31,54 @@ struct ApplePayGuide: View {
     }
 
     var body: some View {
-        List {
-            if let lastPayment {
-                Section {
-                    Label("מחובר. התשלום האחרון נרשם ב\(lastPayment).", systemImage: "checkmark")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if let lastPayment {
+                    HStack(spacing: 10) {
+                        PulseDot()
+                        Text("מחובר. התשלום האחרון נרשם ב\(lastPayment).")
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.sage)
+                    .padding(14)
+                    .card(Palette.olive, edge: Palette.sage.opacity(0.14))
+                    .rise()
                 }
-            }
-            Section {
-                ForEach(steps.indices, id: \.self) { index in
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text(verbatim: "\(index + 1)")
-                            .fontWeight(.semibold)
-                            .foregroundStyle(.secondary)
-                        Text(steps[index])
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(steps.indices, id: \.self) { index in
+                        if index > 0 { RowDivider(inset: 54) }
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text(verbatim: "\(index + 1)")
+                                .font(.serif(16, relativeTo: .body))
+                                .foregroundStyle(Palette.goldInk)
+                                .frame(width: 28, height: 28)
+                                .background(Palette.goldFill, in: .circle)
+                            Text(steps[index])
+                                .font(.subheadline)
+                                .foregroundStyle(Palette.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(14)
                     }
                 }
-            } footer: {
-                Text("השמות באייפון שלך יכולים להיות קצת שונים. אחרי התשלום הבא בחנות, הוא יופיע במסך ההוצאות.")
-            }
-            Section {
-                Button("פתיחת קיצורים") {
+                .card()
+                .rise(0.06)
+                Note("השמות באייפון שלך יכולים להיות קצת שונים. אחרי התשלום הבא בחנות, הוא יופיע במסך ההוצאות.")
+                    .rise(0.1)
+                MainButton("פתיחת קיצורים", icon: "arrow.up.forward.app") {
                     if let url = URL(string: "shortcuts://") { openURL(url) }
                 }
+                .padding(.top, 4)
+                .rise(0.14)
             }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 16)
         }
+        .scrollIndicators(.hidden)
         .bottomBarInset()
+        .background(Palette.page)
         .navigationTitle("חיבור ל-Apple Pay")
         .navigationBarTitleDisplayMode(.inline)
     }
