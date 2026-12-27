@@ -1,8 +1,7 @@
 import SwiftUI
 import TrainingCore
 
-/// The budget and how it is divided, opened from the settings. A change is
-/// saved right away, and starts next week.
+/// The budget and how it is divided, opened from the settings. Every change is saved.
 struct BudgetView: View {
     @Environment(Store.self) private var store
 
@@ -10,7 +9,7 @@ struct BudgetView: View {
         ScrollView {
             if case .ready(let ledger) = store.status {
                 VStack(alignment: .leading, spacing: 18) {
-                    Note("שינוי כאן ייכנס לתוקף ב\(ledger.weeks.fullDay(ledger.weeks.nextWeekStart(after: store.now))).")
+                    Note(note(ledger))
                         .rise()
                     BudgetSections(plan: Binding { ledger.plan } set: { plan in store.change { $0.setPlan(plan, now: .now) } })
                 }
@@ -24,6 +23,12 @@ struct BudgetView: View {
         .background(Palette.page)
         .navigationTitle("תקציב ויעדים")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// When a change here starts.
+    private func note(_ ledger: Ledger) -> String {
+        if ledger.planStartsNow { return "עד האימון הבא, שינוי כאן נכנס לתוקף מיד. אחריו, שינוי יחכה לשבוע הבא." }
+        return "שינוי כאן ייכנס לתוקף ב\(ledger.weeks.fullDay(ledger.weeks.nextWeekStart(after: store.now)))."
     }
 }
 
