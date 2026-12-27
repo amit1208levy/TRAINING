@@ -196,7 +196,7 @@ private struct MovingRoad: View {
     }
 }
 
-/// The runner on the road, with a light that runs along its dashes to the goal.
+/// The runner on the road to the goal.
 private struct RoadPicture: View {
     /// The end of the road in the picture.
     private static let goal = CGPoint(x: 110, y: 320)
@@ -211,7 +211,6 @@ private struct RoadPicture: View {
         let height = RoadLayout.size.height * scale
         ZStack(alignment: .topLeading) {
             store.light.road.resizable()
-            RoadLight()
             Halo()
                 .frame(width: 14, height: 14)
                 .position(x: Self.goal.x * scale, y: Self.goal.y * scale)
@@ -239,67 +238,6 @@ private struct RoadPicture: View {
         // The places are the picture's own, and it looks the same in every language.
         .environment(\.layoutDirection, .leftToRight)
     }
-}
-
-/// Brightens the dashes of the road one after another, from the runner to the goal.
-private struct RoadLight: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isBright = false
-
-    var body: some View {
-        ZStack {
-            ForEach(Dashes.all.indices, id: \.self) { index in
-                Dashes(dashes: Dashes.all[index])
-                    .fill(Palette.road)
-                    .opacity(isBright ? 1 : 0)
-                    .animation(.easeInOut(duration: 1.3).repeatForever(autoreverses: true).delay(Double(index) * 0.16), value: isBright)
-            }
-        }
-        .onAppear { if !reduceMotion { isBright = true } }
-    }
-}
-
-/// Some of the dashes along the middle of the road.
-private struct Dashes: Shape {
-    /// The start, middle and end of a dash and its width, which gets smaller with the distance.
-    struct Dash {
-        let points: [CGPoint]
-        let width: CGFloat
-
-        init(_ x0: CGFloat, _ y0: CGFloat, _ x1: CGFloat, _ y1: CGFloat, _ x2: CGFloat, _ y2: CGFloat, _ width: CGFloat) {
-            points = [CGPoint(x: x0, y: y0), CGPoint(x: x1, y: y1), CGPoint(x: x2, y: y2)]
-            self.width = width
-        }
-    }
-
-    let dashes: [Dash]
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        for dash in dashes {
-            var line = Path()
-            line.addLines(dash.points)
-            path.addPath(line.strokedPath(StrokeStyle(lineWidth: dash.width, lineJoin: .round)))
-        }
-        let scale = RoadLayout.scale(for: rect.width)
-        return path.applying(CGAffineTransform(scaleX: scale, y: scale))
-    }
-
-    /// Measured on the pictures, from the runner to the goal.
-    static let all: [[Dash]] = [
-        [Dash(171.2, 446.3, 167.8, 438.8, 164.4, 431.1, 6.1), Dash(160.1, 420.8, 157.6, 413.9, 155.4, 407, 5.4)],
-        [Dash(153.2, 397.2, 152.8, 390.9, 153.6, 384.6, 4.7), Dash(157.2, 376.6, 160.4, 372.4, 164.2, 368.4, 4.1)],
-        [Dash(169.3, 362.6, 167.2, 359, 162.6, 357.6, 3.7), Dash(155.8, 356.4, 151.3, 355.8, 146.8, 355.2, 3.5)],
-        [Dash(140.3, 354.5, 135.8, 354.1, 131.4, 353.6, 3.4), Dash(125.1, 353, 120.7, 352.6, 116.3, 352.3, 3.3)],
-        [Dash(109.9, 351.7, 105.7, 351.4, 101.4, 351, 3.3), Dash(95.2, 350.4, 91, 350, 86.7, 349.5, 3.3)],
-        [Dash(80.6, 348.8, 76.5, 348.2, 72.3, 347.5, 3.2), Dash(67.9, 345, 71.6, 343.6, 75.4, 342.9, 3.1)],
-        [Dash(81.2, 341.9, 85, 341.4, 88.8, 341, 3), Dash(94.5, 340.3, 98.2, 339.9, 101.8, 339.5, 3)],
-        [Dash(107.4, 338.9, 111.1, 338.4, 114.8, 338.1, 2.9), Dash(120.2, 337.4, 123.8, 337.1, 127.3, 336.6, 2.9)],
-        [Dash(132.7, 335.9, 136.1, 335.4, 139.6, 334.8, 2.8), Dash(144.4, 333.1, 142.1, 331.1, 139, 330, 2.7)],
-        [Dash(134.1, 328.6, 131.1, 327.7, 128.1, 326.8, 2.6)],
-        [Dash(123.6, 325.4, 120.8, 324.4, 118, 323.5, 2.5)],
-        [Dash(113.8, 321.8, 111.3, 320.6, 109.1, 319.2, 2.3)],
-    ]
 }
 
 /// A ring that keeps growing out of the goal.
