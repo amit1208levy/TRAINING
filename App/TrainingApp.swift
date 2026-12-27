@@ -1,9 +1,11 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct TrainingApp: App {
     init() {
         Appearance.apply()
+        UNUserNotificationCenter.current().delegate = NotificationPresenter.shared
     }
 
     var body: some Scene {

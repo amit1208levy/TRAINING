@@ -20,7 +20,7 @@ struct RecordExpense: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         do {
-            try Store.shared.update { $0.add(Expense(paidAt: .now, merchant: merchant, amountText: amount)) }
+            try Store.shared.updatePayments { $0.add(Expense(paidAt: .now, merchant: merchant, amountText: amount)) }
         } catch is Store.NotSetUp {
             throw Problem.notSetUp
         } catch {

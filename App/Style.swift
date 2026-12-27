@@ -22,6 +22,26 @@ private struct IsOverRoad: EnvironmentKey {
     static let defaultValue = false
 }
 
+/// The small round button at the top corner of a main screen: ⋯ for the
+/// settings, or × to close them.
+struct CornerButton {
+    let icon: String
+    let label: String
+    let action: () -> Void
+}
+
+extension EnvironmentValues {
+    /// Set by whoever shows the screen, so the screens themselves don't need to know.
+    var cornerButton: CornerButton? {
+        get { self[CornerButtonKey.self] }
+        set { self[CornerButtonKey.self] = newValue }
+    }
+}
+
+private struct CornerButtonKey: EnvironmentKey {
+    static let defaultValue: CornerButton? = nil
+}
+
 extension View {
     /// A layer of dark glass with a thin light along its edge.
     func glass<Outline: InsettableShape>(in outline: Outline) -> some View {
@@ -108,7 +128,7 @@ struct BottomFade: View {
 // MARK: - Text
 
 /// The top of a main screen: its state with a small text beside it, and below
-/// them the one large number.
+/// them the one large number, with a smaller line under it.
 struct ScreenHeader: View {
     let state: StatePill
     /// The dates of the week, or the version of the app.
@@ -116,6 +136,10 @@ struct ScreenHeader: View {
     let title: String
     let amount: Agorot
     var color = Palette.bright
+    /// A smaller line under the large number, such as what was spent of it.
+    var detail: String?
+
+    @Environment(\.cornerButton) private var cornerButton
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -124,9 +148,14 @@ struct ScreenHeader: View {
                     state.fixedSize()
                     Spacer(minLength: 0)
                     sideText.fixedSize()
+                    corner
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    state
+                    HStack(spacing: 16) {
+                        state
+                        Spacer(minLength: 0)
+                        corner
+                    }
                     sideText
                 }
             }
@@ -138,6 +167,16 @@ struct ScreenHeader: View {
                     .rise(0.08)
                 BigAmount(amount: amount, color: color)
                     .rise(0.14)
+                if let detail {
+                    Text(detail)
+                        .font(.callout)
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.muted)
+                        .padding(.top, 8)
+                        .contentTransition(.numericText())
+                        .animation(.snappy, value: detail)
+                        .rise(0.18)
+                }
             }
             .padding(.top, 16)
             .accessibilityElement(children: .combine)
@@ -153,6 +192,21 @@ struct ScreenHeader: View {
             .monospacedDigit()
             .foregroundStyle(Palette.muted)
             .lineLimit(1)
+    }
+
+    @ViewBuilder private var corner: some View {
+        if let cornerButton {
+            Button(action: cornerButton.action) {
+                Image(systemName: cornerButton.icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
+                    .frame(width: 40, height: 40)
+                    .glass(in: .circle)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(Pressable(scale: 0.9))
+            .accessibilityLabel(cornerButton.label)
+        }
     }
 }
 

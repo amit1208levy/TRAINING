@@ -1,12 +1,20 @@
 import SwiftUI
 import TrainingCore
 
+/// Opened from the ⋯ at the top of the main screens, over them.
 struct SettingsView: View {
     let ledger: Ledger
+    /// Whether payments arrive from Apple Pay.
+    let isConnected: Bool
 
     @Environment(Store.self) private var store
-
-    private var isConnected: Bool { !ledger.expenses.isEmpty }
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @AppStorage(Notifier.key(.overspend)) private var overspendAlert = true
+    @AppStorage(Notifier.key(.goalsOutOfReach)) private var outOfReachAlert = true
+    @AppStorage(Notifier.key(.reminder)) private var reminderAlert = true
+    /// Notifications were turned off for the app in the iPhone's settings.
+    @State private var isDenied = false
 
     private var policy: Binding<OverspendPolicy> {
         Binding { ledger.policy(at: store.now) } set: { policy in store.change { $0.setPolicy(policy, now: .now) } }
@@ -28,7 +36,7 @@ struct SettingsView: View {
     var body: some View {
         let plan = ledger.plan
         NavigationStack {
-            Page(picture: .light) { _ in
+            Page(picture: .light, bottomSpace: 48) { _ in
                 VStack(alignment: .leading, spacing: 24) {
                     ScreenHeader(
                         state: StatePill(isApplePayConnected: isConnected), side: version,
@@ -40,13 +48,85 @@ struct SettingsView: View {
                     }
                     .rise(0.2)
                 }
-                TitledSection("כשמוציאים יותר מהיתרה") { PolicyChoice(policy: policy) }
+                TitledSection("מעבר ליעד") { bonus }
                     .rise(0.28)
-                applePay
+                TitledSection("כשמוציאים יותר מהיתרה") { PolicyChoice(policy: policy) }
+                    .rise(0.32)
+                TitledSection("התראות") { alerts }
                     .rise(0.36)
+                applePay
+                    .rise(0.4)
             }
+            .environment(\.cornerButton, CornerButton(icon: "xmark", label: "סגירה") { dismiss() })
             .toolbar(.hidden, for: .navigationBar)
         }
+        .task { isDenied = await Notifier.isDenied() }
+        .onChange(of: [overspendAlert, outOfReachAlert, reminderAlert]) {
+            Task { await Notifier.schedule(for: ledger) }
+        }
+    }
+
+    /// One and a half times for every workout beyond both goals.
+    private var bonus: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                Text("אחרי ששני היעדים הושלמו, כל אימון נוסף באותו שבוע מזכה פי 1.5.")
+                    .font(.callout)
+                    .foregroundStyle(Palette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Text(verbatim: "×1.5")
+                    .font(.heading)
+                    .foregroundStyle(Palette.goldLight)
+            }
+            Text("השבוע: \(ledger.summary(now: store.now).bonusNote)")
+                .font(.footnote)
+                .foregroundStyle(Palette.muted)
+        }
+        .padding(24)
+        .card()
+        .accessibilityElement(children: .combine)
+    }
+
+    private var alerts: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(spacing: 0) {
+                alert(.overspend, isOn: $overspendAlert)
+                RowDivider()
+                alert(.goalsOutOfReach, isOn: $outOfReachAlert)
+                RowDivider()
+                alert(.reminder, isOn: $reminderAlert)
+            }
+            .padding(.horizontal, 8)
+            .card()
+            if isDenied {
+                Note("ההתראות כבויות בהגדרות של האייפון. כדי לקבל אותן, מפעילים אותן שם.")
+                Button {
+                    if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                } label: {
+                    OutlineLabel("פתיחת ההגדרות של האייפון")
+                }
+                .buttonStyle(Pressable())
+            }
+        }
+    }
+
+    private func alert(_ kind: AlertKind, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(kind.title)
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(Palette.ink)
+                Text(kind.note)
+                    .font(.footnote)
+                    .foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .tint(Palette.gold)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .frame(minHeight: 64)
     }
 
     /// What the budget asks for and pays, opening the screen that changes it.
