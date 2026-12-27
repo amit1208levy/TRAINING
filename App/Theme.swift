@@ -3,64 +3,66 @@ import TrainingCore
 import UIKit
 
 /// The colors of the design: black, gold for money and the main buttons, and
-/// dark tones for cards that stand out. Each text color here was checked
-/// against the backgrounds it sits on, at a contrast of 4.5:1 or more.
+/// layers of dark glass over the pictures. The text was checked against what is
+/// behind it: a contrast of 4.5:1 or more, and 3:1 for the large number.
 enum Palette {
     // Surfaces, from the page up.
     static let page = Color(hex: 0x0B0A09)
-    static let sheet = Color(hex: 0x131210)
-    static let card = Color(hex: 0x161412)
-    static let hero = Color(hex: 0x1A1714)
-    static let bar = Color(hex: 0x1A1816)
-    static let smoke = Color(hex: 0x1F1D1B)
-    static let raised = Color(hex: 0x24211E)
-    static let track = Color(hex: 0x0E0D0C)
-    static let tabOn = Color(hex: 0x2C261D)
-
-    // Tones.
-    static let olive = Color(hex: 0x1B211A)
-    static let wine = Color(hex: 0x2A1C1B)
-    static let bronze = Color(hex: 0x261F17)
-    static let payCard = Color(hex: 0x1E1A15)
-    static let payRaised = Color(hex: 0x2B2620)
+    /// In place of the glass, when the iPhone is set to reduce transparency.
+    static let solid = Color(hex: 0x1C1712)
+    /// Darker than the glass, for fields and pickers.
+    static let track = Color(hex: 0x0B0A09, opacity: 0.5)
+    /// A light tint over the glass, for icons, buttons and empty days.
+    static let raised = Color(hex: 0xFFF0D6, opacity: 0.08)
+    /// Behind what is chosen.
+    static let chosen = Color(hex: 0xE2BC78, opacity: 0.16)
 
     // Text and marks.
     static let ink = Color(hex: 0xF5EFE6)
-    static let muted = Color(hex: 0xA99F92)
-    static let label = Color(hex: 0xBFA27A)
+    /// The large number of a screen.
+    static let bright = Color(hex: 0xFFF9EF)
+    static let muted = Color(hex: 0xF5EFE6, opacity: 0.7)
     static let gold = Color(hex: 0xE2BC78)
-    /// The bright top of the gold, for small sparks.
+    /// The bright top of the gold, for amounts and for what is chosen.
     static let goldLight = Color(hex: 0xEDCB8A)
     /// Text on gold.
     static let goldInk = Color(hex: 0x1E1509)
     static let sage = Color(hex: 0xB7CBA3)
-    static let sageRing = Color(hex: 0x93AD7D)
+    /// The deeper sage of a goal that is done.
+    static let sageDeep = Color(hex: 0x93AD7D)
     static let rose = Color(hex: 0xEBB2A2)
     static let error = Color(hex: 0xF0907A)
-    /// Bars of days that already had payments.
-    static let spent = Color(hex: 0x8C7350)
-    static let future = Color(hex: 0x1E1C1A)
+    /// The dashes of the road, when the light passes over them.
+    static let road = Color(hex: 0xFFF3D6)
 
     // Edges.
-    static let line = Color(hex: 0xFFECD2, opacity: 0.07)
-    static let goldLine = Color(hex: 0xE2BC78, opacity: 0.22)
-    /// The light that passes over the hero cards.
-    static let sheen = Color(hex: 0xFFECC8, opacity: 0.09)
+    static let line = Color(hex: 0xFFF0D6, opacity: 0.1)
+    static let goldLine = Color(hex: 0xE2BC78, opacity: 0.55)
+    /// The light that passes over the main button.
+    static let sheen = Color(hex: 0xFFFAEE, opacity: 0.3)
 
+    static let glass = LinearGradient(
+        colors: [Color(hex: 0x2C241B, opacity: 0.5), Color(hex: 0x110D09, opacity: 0.64)],
+        startPoint: .top, endPoint: .bottom
+    )
+    /// The thin light along the edge of the glass, brightest at the top.
+    static let glassEdge = LinearGradient(
+        stops: [
+            .init(color: Color(hex: 0xFFF0D6, opacity: 0.5), location: 0),
+            .init(color: Color(hex: 0xFFF0D6, opacity: 0.14), location: 0.28),
+            .init(color: Color(hex: 0xFFF0D6, opacity: 0.06), location: 0.62),
+            .init(color: Color(hex: 0xFFF0D6, opacity: 0.24), location: 1),
+        ],
+        startPoint: UnitPoint(x: 0.37, y: 0), endPoint: UnitPoint(x: 0.63, y: 1)
+    )
     static let goldFill = LinearGradient(
         colors: [goldLight, Color(hex: 0xC29350)],
         startPoint: UnitPoint(x: 0.3, y: 0), endPoint: UnitPoint(x: 0.7, y: 1)
     )
-    static let coin = LinearGradient(
-        stops: [
-            .init(color: Color(hex: 0xF2D69C), location: 0),
-            .init(color: Color(hex: 0xD4A85F), location: 0.55),
-            .init(color: Color(hex: 0xA97A3B), location: 1),
-        ],
-        startPoint: .topLeading, endPoint: .bottomTrailing
-    )
+    /// The bar of a day with payments.
+    static let bar = LinearGradient(colors: [goldLight, Color(hex: 0xB08A4C)], startPoint: .top, endPoint: .bottom)
     /// From a day without workouts to the day that earned the most.
-    static let heat = [Color(hex: 0x2A2622), Color(hex: 0x4A3D2B), Color(hex: 0x7A6038), Color(hex: 0xB08A4C), Color(hex: 0xE2BC78)]
+    static let heat = [raised, Color(hex: 0x4A3D2B), Color(hex: 0x7A6038), Color(hex: 0xB08A4C), Color(hex: 0xE2BC78)]
 }
 
 extension Color {
@@ -80,31 +82,27 @@ extension WorkoutKind {
     var tone: Color { self == .run ? Palette.gold : Palette.sage }
 }
 
-/// Frank Ruhl Libre, the font of the titles and the large amounts. It comes with
-/// the app under the SIL Open Font License (Fonts/OFL.txt).
-enum Serif {
-    case regular, medium
-
-    var name: String { self == .regular ? "FrankRuhlLibre-Regular" : "FrankRuhlLibre-Medium" }
+/// The design has four sizes of text: these two in Frank Ruhl Libre, and `callout`
+/// (16) and `footnote` (13) in the system font. All of them grow with the text
+/// size chosen in the iPhone's settings.
+extension Font {
+    /// The one large number of a screen.
+    static let huge = Font.custom(Serif.name, size: 72, relativeTo: .largeTitle)
+    /// Titles and smaller amounts.
+    static let heading = Font.custom(Serif.name, size: 28, relativeTo: .title)
 }
 
-extension Font {
-    /// Grows with the text size chosen in the iPhone's settings, like the system fonts.
-    static func serif(_ size: CGFloat, relativeTo style: Font.TextStyle = .body, _ weight: Serif = .medium) -> Font {
-        .custom(weight.name, size: size, relativeTo: style)
-    }
+/// Frank Ruhl Libre comes with the app under the SIL Open Font License (Fonts/OFL.txt).
+enum Serif {
+    static let name = "FrankRuhlLibre-Medium"
 }
 
 enum Appearance {
-    /// The titles of the navigation bars, in the same font as the other titles.
+    /// The titles of the screens that open from the settings, in the font of the other titles.
     @MainActor static func apply() {
-        let bar = UINavigationBar.appearance()
-        let ink = UIColor(Palette.ink)
-        if let font = UIFont(name: Serif.medium.name, size: 34) {
-            bar.largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: font), .foregroundColor: ink]
-        }
-        if let font = UIFont(name: Serif.medium.name, size: 18) {
-            bar.titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: font), .foregroundColor: ink]
-        }
+        guard let font = UIFont(name: Serif.name, size: 16) else { return }
+        UINavigationBar.appearance().titleTextAttributes = [
+            .font: UIFontMetrics(forTextStyle: .callout).scaledFont(for: font), .foregroundColor: UIColor(Palette.ink),
+        ]
     }
 }

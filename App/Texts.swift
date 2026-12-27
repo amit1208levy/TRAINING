@@ -67,7 +67,14 @@ extension BudgetPlan.Split {
 }
 
 extension WeekSummary {
-    /// The line under a goal.
+    /// "1 מתוך 2"
+    func count(for kind: WorkoutKind) -> String {
+        let done = done[kind, default: 0], goal = goals[kind]
+        if goal > 0 { return "\(done) מתוך \(goal)" }
+        return done > 0 ? "\(done), בלי יעד" : "בלי יעד"
+    }
+
+    /// What is left of a goal, in words.
     func note(for kind: WorkoutKind) -> String {
         let left = goals[kind] - done[kind, default: 0]
         if goals[kind] == 0 { return "בלי יעד השבוע" }
@@ -77,39 +84,14 @@ extension WeekSummary {
         if left == 1, isLast { return kind == .run ? "אחריה מקבלים פי 1.5" : "אחריו מקבלים פי 1.5" }
         return kind.left(left)
     }
-}
 
-extension WeekSummary {
-    /// What is left before workouts pay one and a half times: "אחרי עוד ריצה אחת".
+    /// When workouts start to pay one and a half times: "פי 1.5 אחרי עוד ריצה אחת".
     var bonusNote: String {
-        if bonusIsOn { return "על כל אימון נוסף" }
-        let left = WorkoutKind.allCases.compactMap { kind -> String? in
-            let count = goals[kind] - done[kind, default: 0]
-            return count > 0 ? kind.count(count) : nil
-        }
+        if bonusIsOn { return "פי 1.5 על כל אימון נוסף" }
+        let left = WorkoutKind.allCases.map { (kind: $0, count: goals[$0] - done[$0, default: 0]) }.filter { $0.count > 0 }
         guard let first = left.first else { return "אין יעד השבוע" }
-        guard left.count > 1 else { return "אחרי עוד \(first)" }
-        // "ו-2", but "ואימון".
-        let and = left[1].first?.isNumber == true ? "ו-" : "ו"
-        return "אחרי עוד \(first) \(and)\(left[1])"
-    }
-
-    /// "3 תשלומים, אחד בלי סכום"
-    var paymentsNote: String {
-        let thisWeek = expenses.filter { $0.paidAt >= weekStart }.count
-        let missing = expenses.filter { $0.amount == nil }.count
-        switch (thisWeek, missing) {
-        case (0, 0): return "עוד אין תשלומים השבוע"
-        case (0, 1): return "תשלום אחד בלי סכום"
-        case (0, _): return "\(missing) תשלומים בלי סכום"
-        default:
-            let payments = thisWeek == 1 ? "תשלום אחד" : "\(thisWeek) תשלומים"
-            switch missing {
-            case 0: return payments
-            case 1: return "\(payments), אחד בלי סכום"
-            default: return "\(payments), \(missing) בלי סכום"
-            }
-        }
+        if left.count == 1 { return "פי 1.5 אחרי עוד \(first.kind.count(first.count))" }
+        return "פי 1.5 אחרי עוד \(left.reduce(0) { $0 + $1.count }) אימונים"
     }
 }
 

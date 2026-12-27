@@ -3,20 +3,30 @@ import ScreenshotReader
 import SwiftUI
 import TrainingCore
 
-/// Adds a workout from a Strava screenshot: choose it, check what was read, confirm.
+/// The window that adds a workout from a Strava screenshot: choose it, check
+/// what was read, confirm. It is as tall as what it shows.
 struct UploadView: View {
     let ledger: Ledger
+    /// Called when the workout is in, just before the window closes.
+    let added: () -> Void
 
     private enum Phase {
         case empty
         /// The image shows as soon as it is open, while its text is read.
         case reading(CGImage?)
-        case accepted(CGImage, Workout, WorkoutPreview)
-        case rejected(CGImage, Workout, reason: String)
+        case accepted(Workout, WorkoutPreview)
+        case rejected(Workout, reason: String)
         case failed(String)
-        case added(Added)
 
-        /// Changes whenever another screen shows, for the fade between them.
+        var title: LocalizedStringKey {
+            switch self {
+            case .empty, .reading, .accepted: "אימון חדש"
+            case .rejected: "האימון לא נוסף"
+            case .failed: "לא הצלחנו לקרוא את האימון"
+            }
+        }
+
+        /// Changes whenever the window shows something else, for the fade between them.
         var step: Int {
             switch self {
             case .empty: 0
@@ -24,22 +34,17 @@ struct UploadView: View {
             case .accepted: 2
             case .rejected: 3
             case .failed: 4
-            case .added: 5
             }
         }
     }
 
-    /// What adding the workout did.
-    private struct Added {
-        let amount: Agorot
-        let balanceBefore: Agorot
-        let balance: Agorot
-        let completesGoals: Bool
-    }
+    /// The place of the screenshot in the window.
+    private static let pictureHeight: CGFloat = 200
 
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var phase = Phase.empty
+    @State private var height: CGFloat = 400
     @State private var isPicking = false
     @State private var selection: PhotosPickerItem?
     /// True once the workout is in, so a second tap adds nothing.
@@ -47,21 +52,28 @@ struct UploadView: View {
     @State private var saveFailed = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .transition(.opacity)
-                .id(phase.step)
+        GeometryReader { area in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    header
+                    content
+                        .transition(.opacity)
+                        .id(phase.step)
+                }
+                .padding([.horizontal, .top], 24)
+                // The room of the home indicator is enough, on an iPhone that has one.
+                .padding(.bottom, max(0, 24 - area.safeAreaInsets.bottom))
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.hidden)
         }
         .animation(.easeInOut(duration: 0.25), value: phase.step)
-        .background(Palette.sheet.ignoresSafeArea())
-        .presentationBackground(Palette.sheet)
-        .presentationCornerRadius(32)
+        .presentationDetents([.height(height)])
+        .modifier(WindowGlass())
         .photosPicker(isPresented: $isPicking, selection: $selection, matching: .screenshots, preferredItemEncoding: .current)
-        .onAppear { isPicking = true }
+        .onAppear(perform: start)
         .task(id: selection) { await readSelection() }
-        .sensoryFeedback(.success, trigger: isAdded)
         .alert("האימון לא נשמר", isPresented: $saveFailed) {
             Button("אישור") {}
         } message: {
@@ -70,29 +82,25 @@ struct UploadView: View {
     }
 
     private var header: some View {
-        ZStack {
-            Text("אימון חדש")
-                .font(.serif(18, relativeTo: .headline))
-                .foregroundStyle(Palette.ink)
+        HStack(alignment: .top, spacing: 16) {
+            Text(phase.title)
+                .font(.heading)
+                .foregroundStyle(Palette.bright)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
-            HStack {
-                Spacer()
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Palette.ink)
-                        .frame(width: 44, height: 44)
-                        .background(Palette.raised, in: .circle)
-                }
-                .buttonStyle(Pressable(scale: 0.9))
-                .accessibilityLabel("סגירה")
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
+                    .frame(width: 44, height: 44)
+                    .background(Palette.raised, in: .circle)
             }
+            .buttonStyle(Pressable(scale: 0.9))
+            .accessibilityLabel("סגירה")
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 14)
-        .padding(.bottom, 6)
     }
 
     @ViewBuilder private var content: some View {
@@ -101,348 +109,168 @@ struct UploadView: View {
             picking
         case .reading(let image):
             reading(image)
-        case .accepted(let image, let workout, let preview):
-            review(image, workout, preview)
-        case .rejected(let image, let workout, let reason):
-            review(image, workout, rejectedBecause: reason)
+        case .accepted(let workout, let preview):
+            review(workout, preview)
+        case .rejected(let workout, let reason):
+            problem(reason, workout)
         case .failed(let message):
-            failed(message)
-        case .added(let added):
-            done(added)
+            problem(message)
         }
     }
 
     // MARK: Choosing and reading
 
     private var picking: some View {
-        CenteredScroll {
-            VStack(spacing: 14) {
-                Image(systemName: "photo")
-                    .font(.system(size: 30, weight: .medium))
-                    .foregroundStyle(Palette.goldInk)
-                    .frame(width: 76, height: 76)
-                    .background(Palette.goldFill, in: .circle)
-                    .shadow(color: Palette.gold.opacity(0.35), radius: 16, y: 10)
-                    .accessibilityHidden(true)
-                Text("צילום מסך מ-Strava")
-                    .font(.serif(21, relativeTo: .title3))
-                    .foregroundStyle(Palette.ink)
-                    .accessibilityAddTraits(.isHeader)
-                Text("צריך לראות בצילום את סוג האימון, את התאריך ואת השעה. בריצה צריך לראות גם את המרחק.")
-                    .font(.subheadline)
-                    .foregroundStyle(Palette.muted)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: 24) {
+            Button(action: pick) {
+                VStack(spacing: 8) {
+                    Image(systemName: "photo")
+                        .font(.system(size: 32, weight: .regular))
+                        .foregroundStyle(Palette.goldLight)
+                        .frame(height: 40)
+                        .accessibilityHidden(true)
+                    Text("צילום מסך מ-Strava")
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(Palette.ink)
+                    Text("צריך לראות בצילום את סוג האימון, את התאריך ואת השעה. בריצה צריך לראות גם את המרחק.")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .multilineTextAlignment(.center)
+                .padding(24)
+                .frame(maxWidth: .infinity, minHeight: Self.pictureHeight)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 24)
+                        .strokeBorder(Palette.goldLine, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
+                }
+                .contentShape(.rect)
             }
-            .padding(26)
-            .frame(width: 280)
-            .frame(minHeight: 300)
-            .background(Palette.bar, in: .rect(cornerRadius: 26))
-            .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(Palette.ink.opacity(0.06), lineWidth: 1) }
-            .overlay { Brackets().padding(-10) }
-            .padding(.vertical, 20)
-            .rise()
-        }
-        .bottomButton {
+            .buttonStyle(Pressable(scale: 0.98))
             MainButton("בחירת צילום", action: pick)
-                .rise(0.15)
         }
     }
 
+    /// The top of the screenshot, where the sport and the date are, while it is read.
     private func reading(_ image: CGImage?) -> some View {
-        CenteredScroll {
-            VStack(spacing: 22) {
-                ZStack(alignment: .top) {
+        VStack(spacing: 24) {
+            Palette.raised
+                .frame(height: Self.pictureHeight)
+                .overlay(alignment: .top) {
                     if let image {
                         Image(decorative: image, scale: 1)
                             .resizable()
                             .scaledToFill()
-                            .frame(width: 236, height: 300, alignment: .top)
-                    } else {
-                        Palette.raised
                     }
-                    ScanLine()
                 }
-                .frame(width: 236, height: 300)
-                .clipShape(.rect(cornerRadius: 22))
-                .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Palette.ink.opacity(0.09), lineWidth: 1) }
-                .shadow(color: .black.opacity(0.8), radius: 30, y: 24)
-                .pop()
-
-                HStack(spacing: 8) {
-                    Text("קורא את הצילום")
-                    BlinkingDots()
-                }
-                .font(.callout.weight(.medium))
-                .foregroundStyle(Palette.ink)
+                .overlay(alignment: .top) { ScanLine(height: Self.pictureHeight) }
+                .clipShape(.rect(cornerRadius: 24))
+                .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(Palette.line, lineWidth: 1) }
+            HStack(spacing: 8) {
+                Text("קורא את הצילום")
+                BlinkingDots()
             }
-            .padding(.vertical, 20)
+            .font(.callout.weight(.medium))
+            .foregroundStyle(Palette.ink)
+            .frame(maxWidth: .infinity, minHeight: 56)
         }
     }
 
     // MARK: What was read
 
-    private func review(_ image: CGImage, _ workout: Workout, _ preview: WorkoutPreview) -> some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                VStack(spacing: 2) {
-                    BigAmount(amount: preview.amount, size: 66, color: Palette.gold, plus: true)
-                    Text("יתווספו ליתרה שלך")
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.muted)
-                }
-                .frame(maxWidth: .infinity)
-                .accessibilityElement(children: .combine)
-                .rise()
-                screenshotRow(image)
-                    .rise(0.08)
-                details(workout)
-                    .rise(0.14)
-                checks(preview)
-                    .rise(0.2)
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 4)
-            .padding(.bottom, 16)
-        }
-        .scrollIndicators(.hidden)
-        .bottomButton {
-            MainButton("הוספת האימון") { add(workout, from: image) }
-                .rise(0.28)
-        }
-    }
-
-    private func review(_ image: CGImage, _ workout: Workout, rejectedBecause reason: String) -> some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                VStack(spacing: 10) {
-                    Image(systemName: "exclamationmark")
-                        .font(.system(size: 26, weight: .bold))
-                        .foregroundStyle(Palette.rose)
-                        .frame(width: 64, height: 64)
-                        .background(Palette.wine, in: .circle)
-                        .overlay { Circle().strokeBorder(Palette.rose.opacity(0.2), lineWidth: 1) }
-                        .accessibilityHidden(true)
-                    Text("האימון לא נוסף")
-                        .font(.serif(30, relativeTo: .title))
-                        .foregroundStyle(Palette.ink)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(reason)
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.muted)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity)
-                .rise()
-                screenshotRow(image)
-                    .rise(0.08)
-                details(workout)
-                    .rise(0.14)
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 4)
-            .padding(.bottom, 16)
-        }
-        .scrollIndicators(.hidden)
-        .bottomButton {
-            MainButton("בחירת צילום אחר", action: pick)
-                .rise(0.2)
-        }
-    }
-
-    private func failed(_ message: String) -> some View {
-        CenteredScroll {
-            VStack(spacing: 12) {
-                Image(systemName: "exclamationmark.triangle")
-                    .font(.system(size: 28, weight: .semibold))
-                    .foregroundStyle(Palette.rose)
-                    .frame(width: 76, height: 76)
-                    .background(Palette.wine, in: .circle)
-                    .overlay { Circle().strokeBorder(Palette.rose.opacity(0.2), lineWidth: 1) }
-                    .accessibilityHidden(true)
-                Text("לא הצלחנו לקרוא את האימון")
-                    .font(.serif(24, relativeTo: .title2))
-                    .foregroundStyle(Palette.ink)
-                    .accessibilityAddTraits(.isHeader)
-                Text(message)
-                    .font(.subheadline)
+    private func review(_ workout: Workout, _ preview: WorkoutPreview) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("יתווספו ליתרה שלך")
+                    .font(.callout)
                     .foregroundStyle(Palette.muted)
+                BigAmount(amount: preview.amount, color: Palette.goldLight, plus: true)
+            }
+            .accessibilityElement(children: .combine)
+            RowDivider()
+            facts(workout)
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(checks(preview), id: \.self) { check in
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark")
+                            .font(.footnote.weight(.bold))
+                            .foregroundStyle(Palette.sage)
+                            .frame(width: 24)
+                            .accessibilityHidden(true)
+                        Text(check)
+                            .font(.callout)
+                            .foregroundStyle(Palette.ink)
+                    }
+                }
+            }
+            VStack(spacing: 8) {
+                MainButton("הוספת האימון") { add(workout) }
+                Button(action: pick) {
+                    Text("בחירת צילום אחר")
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(Palette.goldLight)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(Pressable())
+            }
+            .padding(.top, 8)
+        }
+    }
+
+    /// Why nothing was added, with what was read, if anything was.
+    private func problem(_ reason: String, _ workout: Workout? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 24) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "exclamationmark.circle")
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Palette.rose)
+                    .accessibilityHidden(true)
+                Text(reason)
+                    .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .multilineTextAlignment(.center)
-            .padding(28)
-            .rise()
-        }
-        .bottomButton {
+            .font(.callout)
+            if let workout {
+                RowDivider()
+                facts(workout)
+            }
             MainButton("בחירת צילום אחר", action: pick)
-                .rise(0.15)
         }
     }
 
-    /// The top of the screenshot, where the sport and the date are.
-    private func screenshotRow(_ image: CGImage) -> some View {
-        HStack(spacing: 12) {
-            Image(decorative: image, scale: 1)
-                .resizable()
-                .scaledToFill()
-                .frame(width: 48, height: 48, alignment: .top)
-                .clipShape(.rect(cornerRadius: 12))
-            VStack(alignment: .leading, spacing: 2) {
-                Text("צילום מסך מ-Strava")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Palette.ink)
-                Text("נקרא בהצלחה")
-                    .font(.footnote)
-                    .foregroundStyle(Palette.sage)
-            }
-            Spacer(minLength: 8)
-            Button(action: pick) {
-                Text("החלפת צילום")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.gold)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 44)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(Pressable())
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .card(Palette.bar, radius: 20)
+    private func facts(_ workout: Workout) -> some View {
+        var facts = [Facts.Fact(title: "סוג", value: workout.kind.title)]
+        if let meters = workout.distanceMeters { facts.append(.init(title: "מרחק", value: kilometers(meters))) }
+        facts.append(.init(title: "תאריך", value: ledger.weeks.day(workout.startedAt)))
+        facts.append(.init(title: "שעה", value: ledger.weeks.time(workout.startedAt)))
+        return Facts(facts: facts)
     }
 
-    private struct Fact {
-        let title: String
-        let value: String
-        let fill: Color
-        let tone: Color
-    }
-
-    private func details(_ workout: Workout) -> some View {
-        var facts = [Fact(title: "סוג", value: workout.kind.title, fill: Palette.bronze, tone: Palette.gold)]
-        if let meters = workout.distanceMeters {
-            facts.append(Fact(title: "מרחק", value: kilometers(meters), fill: Palette.wine, tone: Palette.rose))
-        }
-        facts.append(Fact(title: "תאריך", value: ledger.weeks.fullDay(workout.startedAt), fill: Palette.olive, tone: Palette.sage))
-        facts.append(Fact(title: "שעה", value: ledger.weeks.time(workout.startedAt), fill: Palette.smoke, tone: Palette.muted))
-        return Grid(horizontalSpacing: 10, verticalSpacing: 10) {
-            ForEach(Array(stride(from: 0, to: facts.count, by: 2)), id: \.self) { first in
-                GridRow {
-                    tile(facts[first])
-                    if first + 1 < facts.count { tile(facts[first + 1]) }
-                }
-            }
-        }
-    }
-
-    private func tile(_ fact: Fact) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(fact.title)
-                .font(.caption)
-                .foregroundStyle(fact.tone)
-            Text(fact.value)
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(Palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .card(fact.fill, edge: fact.tone.opacity(0.12), radius: 18)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func checks(_ preview: WorkoutPreview) -> some View {
-        var items = ["נעשה השבוע", "עוד לא נספר"]
-        if preview.completesGoals { items.append("משלים את היעד השבועי") }
-        if preview.hasBonus { items.append("מעבר ליעד, פי 1.5") }
-        return LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], alignment: .leading, spacing: 8) {
-            ForEach(items, id: \.self) { item in
-                HStack(spacing: 6) {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(Palette.sage)
-                        .accessibilityHidden(true)
-                    Text(item)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(Palette.ink)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-                .background(Palette.card, in: .capsule)
-                .overlay { Capsule().strokeBorder(Palette.sage.opacity(0.3), lineWidth: 1) }
-            }
-        }
-    }
-
-    // MARK: Added
-
-    private func done(_ added: Added) -> some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                DoneCoin()
-                    .padding(.top, 24)
-                VStack(spacing: 4) {
-                    Text("נוסף ליתרה")
-                        .font(.serif(30, relativeTo: .title))
-                        .foregroundStyle(Palette.ink)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(plusShekels(added.amount))
-                        .font(.callout.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(Palette.gold)
-                }
-                .accessibilityElement(children: .combine)
-                .rise(0.2)
-                VStack(spacing: 4) {
-                    Text("היתרה עכשיו")
-                        .font(.footnote)
-                        .foregroundStyle(Palette.muted)
-                    BigAmount(amount: added.balance, from: added.balanceBefore, size: 48)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 18)
-                .hero()
-                .accessibilityElement(children: .combine)
-                .rise(0.3)
-                if added.completesGoals {
-                    HStack(spacing: 12) {
-                        Text(verbatim: "×1.5".leftToRight)
-                            .font(.footnote.weight(.bold))
-                            .foregroundStyle(Palette.goldInk)
-                            .frame(width: 44, height: 44)
-                            .background(Palette.goldFill, in: .circle)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("שני היעדים הושלמו")
-                                .font(.callout.weight(.semibold))
-                                .foregroundStyle(Palette.ink)
-                            Text("מעכשיו כל אימון נוסף מזכה פי 1.5")
-                                .font(.footnote)
-                                .foregroundStyle(Palette.rose)
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 14)
-                    .card(Palette.wine, edge: Palette.rose.opacity(0.14), radius: 20)
-                    .accessibilityElement(children: .combine)
-                    .rise(0.42)
-                }
-            }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 16)
-        }
-        .scrollIndicators(.hidden)
-        .bottomButton {
-            MainButton("חזרה לשבוע", quiet: true) { dismiss() }
-                .rise(0.5)
-        }
+    private func checks(_ preview: WorkoutPreview) -> [String] {
+        var checks = ["נעשה השבוע", "עוד לא נספר"]
+        if preview.completesGoals { checks.append("משלים את היעד השבועי") }
+        if preview.hasBonus { checks.append("מעבר ליעד, פי 1.5") }
+        return checks
     }
 
     // MARK: Actions
+
+    private func start() {
+        #if DEBUG
+        if let workout = SampleData.workout(now: .now) { return show(workout) }
+        #endif
+        isPicking = true
+    }
+
+    /// Shows what the workout is worth, or why it does not count.
+    private func show(_ workout: Workout) {
+        do {
+            phase = .accepted(workout, try ledger.preview(workout, now: .now))
+        } catch {
+            phase = .rejected(workout, reason: Self.message(for: error))
+        }
+    }
 
     private func pick() {
         // Lets the same screenshot be chosen again after a failure.
@@ -450,24 +278,16 @@ struct UploadView: View {
         isPicking = true
     }
 
-    private func add(_ workout: Workout, from image: CGImage) {
+    private func add(_ workout: Workout) {
         guard !isAdded else { return }
-        let now = Date.now
         do {
-            let added = try store.update { (ledger: inout Ledger) -> Added in
-                let before = ledger.summary(now: now)
-                let amount = try ledger.add(workout, now: now)
-                let after = ledger.summary(now: now)
-                return Added(
-                    amount: amount, balanceBefore: before.balance, balance: after.balance,
-                    completesGoals: after.bonusIsOn && !before.bonusIsOn
-                )
-            }
+            try store.update { try $0.add(workout, now: .now) }
             isAdded = true
-            phase = .added(added)
+            added()
+            dismiss()
         } catch let rejection as WorkoutRejection {
             // For example, the week ended while this was open.
-            phase = .rejected(image, workout, reason: Self.message(for: rejection))
+            phase = .rejected(workout, reason: Self.message(for: rejection))
         } catch {
             saveFailed = true
         }
@@ -486,11 +306,7 @@ struct UploadView: View {
             let shown = Date.now.timeIntervalSince(started)
             if shown < 0.8 { try? await Task.sleep(for: .seconds(0.8 - shown)) }
             guard !Task.isCancelled else { return }
-            do {
-                phase = .accepted(screenshot.image, workout, try ledger.preview(workout, now: .now))
-            } catch {
-                phase = .rejected(screenshot.image, workout, reason: Self.message(for: error))
-            }
+            show(workout)
         } catch {
             guard !Task.isCancelled else { return }
             phase = .failed(Self.message(for: error))
@@ -531,48 +347,29 @@ struct UploadView: View {
     }
 }
 
-/// Gold corners around the place for the screenshot, breathing slowly.
-private struct Brackets: View {
-    @State private var isOut = false
-
-    private static let corners: [(Alignment, Double)] = [(.topLeading, 0), (.topTrailing, 90), (.bottomTrailing, 180), (.bottomLeading, 270)]
-
-    var body: some View {
-        ZStack {
-            ForEach(0..<4, id: \.self) { index in
-                Corner()
-                    .stroke(Palette.gold, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                    .frame(width: 34, height: 34)
-                    .rotationEffect(.degrees(Self.corners[index].1))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Self.corners[index].0)
-            }
-        }
-        // The corners are drawn for a layout from the left; they look the same either way.
-        .environment(\.layoutDirection, .leftToRight)
-        .scaleEffect(isOut ? 1.025 : 1)
-        .opacity(isOut ? 0.65 : 1)
-        .animateForever(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) { isOut = true }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    /// The top left corner.
-    private struct Corner: Shape {
-        func path(in rect: CGRect) -> Path {
-            var path = Path()
-            path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
-            path.addArc(
-                tangent1End: CGPoint(x: rect.minX, y: rect.minY), tangent2End: CGPoint(x: rect.maxX, y: rect.minY),
-                radius: 22
-            )
-            path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-            return path
+/// The glass of the window. From iOS 26 it is the system's own, floating above
+/// the edges of the screen, in the warm tone of the cards.
+private struct WindowGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.background { Rectangle().fill(Palette.glass).ignoresSafeArea() }
+        } else {
+            content
+                .presentationCornerRadius(32)
+                .presentationBackground {
+                    Rectangle()
+                        .fill(.ultraThinMaterial)
+                        .overlay { Palette.page.opacity(0.6) }
+                }
         }
     }
 }
 
 /// A gold line moving down and up over the screenshot while it is read.
 private struct ScanLine: View {
+    /// How far down it goes.
+    let height: CGFloat
+
     @State private var isDown = false
 
     var body: some View {
@@ -587,7 +384,7 @@ private struct ScanLine: View {
         )
         .frame(height: 2)
         .shadow(color: Palette.gold.opacity(0.6), radius: 9)
-        .offset(y: isDown ? 292 : 4)
+        .offset(y: isDown ? height - 8 : 8)
         .animateForever(.timingCurve(0.45, 0, 0.55, 1, duration: 1.7).repeatForever(autoreverses: true)) { isDown = true }
         .accessibilityHidden(true)
     }
@@ -608,47 +405,6 @@ private struct BlinkingDots: View {
             }
         }
         .onAppear { if !reduceMotion { isDim = true } }
-        .accessibilityHidden(true)
-    }
-}
-
-/// A gold coin with a check, and rings bursting out of it.
-private struct DoneCoin: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isIn = false
-    @State private var isBurst = false
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .stroke(Palette.gold.opacity(0.55), lineWidth: 1.5)
-                .frame(width: 110, height: 110)
-                .scaleEffect(isBurst ? 1.9 : 0.7)
-                .opacity(isBurst || reduceMotion ? 0 : 0.9)
-            Circle()
-                .stroke(Palette.gold.opacity(0.35), lineWidth: 1)
-                .frame(width: 130, height: 130)
-                .scaleEffect(isBurst ? 1.6 : 0.7)
-                .opacity(isBurst || reduceMotion ? 0 : 0.9)
-            Circle()
-                .fill(Palette.coin)
-                .frame(width: 96, height: 96)
-                .shadow(color: Palette.gold.opacity(0.4), radius: 20, y: 10)
-            Circle()
-                .stroke(Palette.goldInk.opacity(0.28), lineWidth: 1)
-                .frame(width: 82, height: 82)
-            Image(systemName: "checkmark")
-                .font(.system(size: 36, weight: .bold))
-                .foregroundStyle(Palette.goldInk)
-        }
-        .frame(width: 150, height: 150)
-        .scaleEffect(isIn || reduceMotion ? 1 : 0.6)
-        .opacity(isIn || reduceMotion ? 1 : 0)
-        .onAppear {
-            withAnimation(.spring(response: 0.55, dampingFraction: 0.6)) { isIn = true }
-            guard !reduceMotion else { return }
-            withAnimation(.easeOut(duration: 1.8).delay(0.2)) { isBurst = true }
-        }
         .accessibilityHidden(true)
     }
 }

@@ -67,7 +67,8 @@ public struct Ledger: Codable, Equatable, Sendable {
 
     struct GoalChange: Codable, Equatable, Sendable { let from: Date; let goals: Goals }
     struct PolicyChange: Codable, Equatable, Sendable { let from: Date; let policy: OverspendPolicy }
-    struct PlanChange: Codable, Equatable, Sendable { let from: Date; let plan: BudgetPlan }
+    /// `isFirst` marks the first budget ever chosen, which did not wait for a new week.
+    struct PlanChange: Codable, Equatable, Sendable { let from: Date; let plan: BudgetPlan; var isFirst: Bool? }
 
     public static let maxDistanceMeters = 300_000
 
@@ -90,7 +91,7 @@ public struct Ledger: Codable, Equatable, Sendable {
 
     public init(weeks: WeekCalendar = WeekCalendar(), plan: BudgetPlan, policy: OverspendPolicy = .goNegative) {
         self.init(weeks: weeks, goals: plan.goals, pay: plan.pay, policy: policy)
-        planChange = PlanChange(from: .distantPast, plan: plan)
+        planChange = PlanChange(from: .distantPast, plan: plan, isFirst: true)
     }
 
     // MARK: Settings
@@ -112,11 +113,25 @@ public struct Ledger: Codable, Equatable, Sendable {
         planChange?.plan ?? BudgetPlan(goals: goalChanges[goalChanges.count - 1].goals, pay: pay)
     }
 
-    /// Takes effect next week, goals and amounts together, so a whole week goes by one budget.
+    /// Whether a budget chosen now starts right away. That is so for the first one, until a
+    /// workout is counted by it.
+    public var planStartsNow: Bool {
+        guard let planChange else { return true }
+        return planChange.isFirst == true && !entries.contains { $0.uploadedAt >= planChange.from }
+    }
+
+    /// The first budget starts right away. Any other takes effect next week, goals and amounts
+    /// together, so a goal can't be lowered midweek to reach the bonus.
     public mutating func setPlan(_ plan: BudgetPlan, now: Date) {
-        pay = pay(at: now)
-        planChange = PlanChange(from: weeks.nextWeekStart(after: now), plan: plan)
-        setGoals(plan.goals, now: now)
+        if planStartsNow {
+            planChange = PlanChange(from: planChange?.from ?? now, plan: plan, isFirst: true)
+            setGoals(plan.goals, from: weeks.weekStart(of: now))
+        } else {
+            let next = weeks.nextWeekStart(after: now)
+            pay = pay(at: now)
+            planChange = PlanChange(from: next, plan: plan)
+            setGoals(plan.goals, from: next)
+        }
     }
 
     /// Whether a budget waits to start, and next week will have other goals or amounts than this one.
@@ -125,11 +140,9 @@ public struct Ledger: Codable, Equatable, Sendable {
         return goals(at: next) != goals(at: now) || pay(at: next) != pay(at: now)
     }
 
-    /// Takes effect next week, so a goal can't be lowered midweek to reach the bonus.
-    mutating func setGoals(_ goals: Goals, now: Date) {
-        let from = weeks.nextWeekStart(after: now)
-        goalChanges.removeAll { $0.from >= from }
-        if goalChanges.last?.goals != goals { goalChanges.append(GoalChange(from: from, goals: goals)) }
+    mutating func setGoals(_ goals: Goals, from week: Date) {
+        goalChanges.removeAll { $0.from >= week }
+        if goalChanges.last?.goals != goals { goalChanges.append(GoalChange(from: week, goals: goals)) }
     }
 
     public func policy(at date: Date) -> OverspendPolicy {

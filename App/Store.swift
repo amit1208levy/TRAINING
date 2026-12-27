@@ -28,6 +28,14 @@ final class Store {
     /// Set when a change made on the screen could not be saved.
     var saveFailed = false
 
+    /// The light in the pictures, by the iPhone's clock.
+    var light: DayPart {
+        #if DEBUG
+        if let light = SampleData.light { return light }
+        #endif
+        return DayPart(hour: Calendar.current.component(.hour, from: now))
+    }
+
     @ObservationIgnored private let file: LedgerFile
 
     init(file: LedgerFile) {

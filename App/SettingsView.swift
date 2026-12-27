@@ -6,6 +6,8 @@ struct SettingsView: View {
 
     @Environment(Store.self) private var store
 
+    private var isConnected: Bool { !ledger.expenses.isEmpty }
+
     private var policy: Binding<OverspendPolicy> {
         Binding { ledger.policy(at: store.now) } set: { policy in store.change { $0.setPolicy(policy, now: .now) } }
     }
@@ -24,128 +26,109 @@ struct SettingsView: View {
     }
 
     var body: some View {
+        let plan = ledger.plan
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    TitledSection("תקציב ויעדים") {
-                        budget
+            Page(picture: .light) { _ in
+                VStack(alignment: .leading, spacing: 24) {
+                    ScreenHeader(
+                        state: StatePill(isApplePayConnected: isConnected), side: version,
+                        title: plan.period == .week ? "התקציב שלך לשבוע" : "התקציב שלך לחודש", amount: plan.amount
+                    )
+                    VStack(alignment: .leading, spacing: 8) {
+                        budget(plan)
                         if ledger.changesNextWeek(now: store.now) { Note(waitingNote) }
                     }
-                    .rise()
-                    TitledSection("כשמוציאים יותר מהיתרה") { PolicyChoice(policy: policy) }
-                        .rise(0.05)
-                    VStack(alignment: .leading, spacing: 10) {
-                        applePay
-                        Text(version)
-                            .font(.caption)
-                            .monospacedDigit()
-                            .foregroundStyle(Palette.muted)
-                            .padding(.horizontal, 4)
-                    }
-                    .rise(0.1)
+                    .rise(0.2)
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 16)
+                TitledSection("כשמוציאים יותר מהיתרה") { PolicyChoice(policy: policy) }
+                    .rise(0.28)
+                applePay
+                    .rise(0.36)
             }
-            .scrollIndicators(.hidden)
-            .bottomBarInset()
-            .background(Palette.page)
-            .navigationTitle("הגדרות")
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 
-    /// The chosen budget with what it asks for and pays, opening the screen that changes it.
-    private var budget: some View {
-        let plan = ledger.plan
+    /// What the budget asks for and pays, opening the screen that changes it.
+    private func budget(_ plan: BudgetPlan) -> some View {
         let pay = ledger.pay(at: ledger.weeks.nextWeekStart(after: store.now))
         return NavigationLink {
             BudgetView()
         } label: {
             VStack(spacing: 0) {
-                HStack(spacing: 6) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        BigAmount(amount: plan.amount, size: 36)
-                        Text(plan.period == .week ? "לשבוע" : "לחודש")
-                            .font(.subheadline)
-                            .foregroundStyle(Palette.muted)
-                    }
-                    Spacer(minLength: 8)
-                    Image(systemName: "chevron.forward")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Palette.muted)
-                        .accessibilityHidden(true)
-                }
-                .padding(.bottom, 8)
                 ForEach(WorkoutKind.allCases, id: \.self) { kind in
-                    RowDivider()
-                    HStack(spacing: 10) {
+                    HStack(spacing: 16) {
                         KindIcon(kind: kind)
-                        Text(kind.title)
-                            .font(.callout.weight(.medium))
-                            .foregroundStyle(Palette.ink)
-                        Text(plan.goals.text(for: kind))
-                            .font(.subheadline)
-                            .foregroundStyle(Palette.muted)
-                        Spacer(minLength: 4)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(kind.title)
+                                .font(.callout.weight(.medium))
+                                .foregroundStyle(Palette.ink)
+                            Text(plan.goals[kind] == 0 ? "בלי יעד" : "\(plan.goals.text(for: kind)) בשבוע")
+                                .font(.footnote)
+                                .foregroundStyle(Palette.muted)
+                        }
+                        Spacer(minLength: 0)
                         Text(pay.text(for: kind))
-                            .font(.subheadline.weight(.semibold))
+                            .font(.callout.weight(.semibold))
                             .monospacedDigit()
-                            .foregroundStyle(Palette.gold)
+                            .foregroundStyle(Palette.goldLight)
                     }
-                    .frame(minHeight: 48)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .frame(minHeight: 64)
+                    RowDivider()
                 }
+                HStack(spacing: 16) {
+                    Text("שינוי התקציב והיעדים")
+                        .foregroundStyle(Palette.goldLight)
+                    Spacer(minLength: 0)
+                    Forward()
+                }
+                .font(.callout.weight(.semibold))
+                .padding(.horizontal, 16)
+                .frame(minHeight: 56)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 14)
-            .padding(.bottom, 4)
-            .hero()
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 8)
+            .card()
             .contentShape(.rect)
         }
         .buttonStyle(Pressable(scale: 0.98))
     }
 
     private var applePay: some View {
-        let isConnected = !ledger.expenses.isEmpty
-        return NavigationLink {
+        NavigationLink {
             ApplePayGuide(lastPayment: ledger.expenses.map(\.paidAt).max().map {
                 "\(ledger.weeks.fullDay($0)) בשעה \(ledger.weeks.time($0))"
             })
         } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "creditcard")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(Palette.sage)
-                    .frame(width: 36, height: 36)
-                    .background(Palette.sage.opacity(0.16), in: .rect(cornerRadius: 12))
-                    .accessibilityHidden(true)
+            HStack(spacing: 16) {
                 Text("חיבור ל-Apple Pay")
-                    .font(.callout)
+                    .font(.callout.weight(.medium))
                     .foregroundStyle(Palette.ink)
-                Spacer(minLength: 8)
-                if isConnected {
-                    HStack(spacing: 6) {
-                        PulseDot()
-                        Text("מחובר")
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Palette.sage)
-                } else {
-                    Text("לא מחובר")
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.muted)
-                }
-                Image(systemName: "chevron.forward")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Palette.muted)
-                    .accessibilityHidden(true)
+                Spacer(minLength: 0)
+                Text(isConnected ? "מחובר" : "לא מחובר")
+                    .font(.footnote)
+                    .foregroundStyle(isConnected ? Palette.sage : Palette.muted)
+                Forward()
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 24)
             .padding(.vertical, 8)
-            .frame(minHeight: 60)
+            .frame(minHeight: 64)
             .card()
             .contentShape(.rect)
         }
         .buttonStyle(Pressable(scale: 0.98))
+    }
+}
+
+/// The small arrow of a row that opens another screen.
+private struct Forward: View {
+    var body: some View {
+        Image(systemName: "chevron.forward")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Palette.muted)
+            .accessibilityHidden(true)
     }
 }
 
@@ -156,11 +139,10 @@ private struct PolicyChoice: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(OverspendPolicy.allCases, id: \.self) { option in
-                if option != OverspendPolicy.allCases.first { RowDivider() }
                 ChoiceRow(title: option.title, isOn: option == policy) { policy = option }
             }
         }
+        .padding(8)
         .card()
-        .clipShape(.rect(cornerRadius: 22))
     }
 }

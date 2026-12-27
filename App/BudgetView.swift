@@ -1,29 +1,28 @@
 import SwiftUI
 import TrainingCore
 
-/// The budget and how it is divided, opened from the settings. A change is
-/// saved right away, and starts next week.
+/// The budget and how it is divided, opened from the settings. Every change is saved.
 struct BudgetView: View {
     @Environment(Store.self) private var store
 
     var body: some View {
-        ScrollView {
+        Page(picture: .light) { _ in
             if case .ready(let ledger) = store.status {
-                VStack(alignment: .leading, spacing: 18) {
-                    Note("שינוי כאן ייכנס לתוקף ב\(ledger.weeks.fullDay(ledger.weeks.nextWeekStart(after: store.now))).")
+                VStack(alignment: .leading, spacing: 16) {
+                    Note(note(ledger))
                         .rise()
-                    BudgetSections(plan: Binding { ledger.plan } set: { plan in store.change { $0.setPlan(plan, now: .now) } })
+                    BudgetSections(plan: Binding { ledger.plan } set: { plan in store.change { $0.setPlan(plan, now: .now) } }, delay: 0.06)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 16)
             }
         }
-        .scrollIndicators(.hidden)
-        .bottomBarInset()
-        .background(Palette.page)
         .navigationTitle("תקציב ויעדים")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// When a change here starts.
+    private func note(_ ledger: Ledger) -> String {
+        if ledger.planStartsNow { return "עד האימון הבא, שינוי כאן נכנס לתוקף מיד. אחריו, שינוי יחכה לשבוע הבא." }
+        return "שינוי כאן ייכנס לתוקף ב\(ledger.weeks.fullDay(ledger.weeks.nextWeekStart(after: store.now)))."
     }
 }
 
@@ -39,12 +38,12 @@ struct BudgetSections: View {
         let start = plan.isByDistance && plan.goals.run > 0 ? "עם ריצות של \(plan.runKilometers) ק״מ" : "כשמשלימים את היעדים"
         let isAll = plan.period == .month || plan.weeklyTotal == plan.weeklyBudget
         let sum = shekels(plan.weeklyTotal) + (isAll ? "" : " מתוך \(shekels(plan.weeklyBudget))")
-        return "\(start) מרוויחים \(sum) בשבוע. אימון נוסף מזכה פי 1.5, מעבר לתקציב."
+        return "\(start) מרוויחים \(sum) בשבוע. אימון נוסף מזכה פי\u{A0}1.5, מעבר לתקציב."
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            TitledSection("תקציב") {
+        VStack(alignment: .leading, spacing: 32) {
+            VStack(alignment: .leading, spacing: 8) {
                 amount
                 if plan.period == .month {
                     Note("יוצא בערך \(shekels((plan.weeklyBudget + 50) / 100 * 100)) לשבוע.")
@@ -52,31 +51,32 @@ struct BudgetSections: View {
             }
             .rise(delay)
             TitledSection("יעד שבועי") { GoalRows(goals: Binding { plan.goals } set: { plan.setGoals($0) }) }
-                .rise(delay + 0.05)
+                .rise(delay + 0.06)
             TitledSection("הסכום לריצה") { runPay }
-                .rise(delay + 0.1)
+                .rise(delay + 0.12)
             TitledSection(hasGoals && !plan.isShared ? "כמה שווה אימון" : "הצעות לחלוקה") {
                 if hasGoals {
                     division
                     Note(note)
                 } else {
                     Text("בוחרים לפחות אימון אחד בשבוע, ואז יופיעו כאן הצעות.")
-                        .font(.subheadline)
+                        .font(.callout)
                         .foregroundStyle(Palette.muted)
-                        .padding(16)
+                        .padding(24)
                         .card()
                 }
             }
-            .rise(delay + 0.15)
+            .rise(delay + 0.18)
         }
     }
 
+    /// The large number of the screen, with − and + beside it.
     private var amount: some View {
-        VStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             PillPicker(
                 label: "תקציב לשבוע או לחודש",
                 selection: Binding { plan.period } set: { plan.setPeriod($0) },
-                options: [("שבועי", .week), ("חודשי", .month)]
+                options: [("תקציב שבועי", .week), ("תקציב חודשי", .month)]
             )
             Stepping(
                 title: "תקציב", value: shekels(plan.amount),
@@ -84,16 +84,17 @@ struct BudgetSections: View {
                 more: .init(label: "תקציב גדול יותר", isPossible: plan.amount < plan.period.allowed.upperBound) { plan.stepAmount(up: true) }
             ) {
                 BigAmount(amount: plan.amount)
-                Spacer(minLength: 4)
+                Spacer(minLength: 0)
             }
-            .padding(.leading, 4)
+            .padding(.leading, 8)
         }
-        .padding(12)
-        .hero()
+        .padding([.horizontal, .top], 16)
+        .padding(.bottom, 8)
+        .card()
     }
 
     private var runPay: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: 0) {
             PillPicker(
                 label: "איך מחשבים את הסכום לריצה",
                 selection: Binding { plan.isByDistance } set: { plan.setByDistance($0) },
@@ -106,10 +107,12 @@ struct BudgetSections: View {
                     less: .init(label: "ריצה קצרה יותר", isPossible: length > allowed.lowerBound) { plan.setRunKilometers(length - 1) },
                     more: .init(label: "ריצה ארוכה יותר", isPossible: length < allowed.upperBound) { plan.setRunKilometers(length + 1) }
                 )
-                .padding(.leading, 4)
+                .padding(.top, 8)
+                .padding(.leading, 8)
             }
         }
-        .padding(12)
+        .padding([.horizontal, .top], 16)
+        .padding(.bottom, plan.isByDistance ? 8 : 16)
         .card()
     }
 
@@ -118,11 +121,11 @@ struct BudgetSections: View {
     private var division: some View {
         VStack(spacing: 0) {
             if plan.isShared {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text("מה שווה לך יותר?")
                         .font(.callout.weight(.medium))
                         .foregroundStyle(Palette.ink)
-                        .padding(.horizontal, 4)
+                        .padding(.horizontal, 8)
                         .accessibilityHidden(true)
                     PillPicker(
                         label: "מה שווה לך יותר?",
@@ -130,9 +133,8 @@ struct BudgetSections: View {
                         options: [("ריצה", .run), ("אותו דבר", nil), ("כוח", .strength)]
                     )
                 }
-                .padding(12)
+                .padding(8)
                 ForEach(plan.suggestions, id: \.split) { suggestion in
-                    RowDivider()
                     ChoiceRow(title: suggestion.split.title, isOn: plan.isUsing(suggestion)) {
                         plan = suggestion
                     } details: {
@@ -140,13 +142,14 @@ struct BudgetSections: View {
                         BudgetAmounts(plan: suggestion)
                     }
                 }
-                RowDivider()
                 ChoiceRow(title: "סכום אחר", isOn: plan.hasOwnAmounts) { plan.useOwnAmounts() }
+                if plan.hasOwnAmounts { amounts }
+            } else {
+                amounts
             }
-            if plan.hasOwnAmounts || !plan.isShared { amounts }
         }
-        .card(Palette.payCard, edge: Palette.gold.opacity(0.12))
-        .clipShape(.rect(cornerRadius: 22))
+        .padding(8)
+        .card()
     }
 
     /// The amounts one by one. Changing one changes the other, so the total stays
@@ -157,12 +160,12 @@ struct BudgetSections: View {
             if plan.isByDistance { row("ריצה של \(plan.runKilometers) ק״מ", plan.run) }
             if plan.isShared {
                 StepperRow(
-                    title: plan.isByDistance ? "קילומטר" : "ריצה", value: shekels(run), isMoney: true, fill: Palette.payRaised,
+                    title: plan.isByDistance ? "קילומטר" : "ריצה", value: shekels(run), isMoney: true,
                     less: .init(label: "פחות כסף לריצות", isPossible: plan.run > plan.runRange.lowerBound) { plan.stepRun(up: false) },
                     more: .init(label: "יותר כסף לריצות", isPossible: plan.run < plan.runRange.upperBound) { plan.stepRun(up: true) }
                 )
                 StepperRow(
-                    title: "אימון כוח", value: shekels(plan.strength), isMoney: true, fill: Palette.payRaised,
+                    title: "אימון כוח", value: shekels(plan.strength), isMoney: true,
                     less: .init(label: "פחות כסף לאימוני כוח", isPossible: plan.strength > plan.strengthRange.lowerBound) {
                         plan.stepStrength(up: false)
                     },
@@ -175,23 +178,21 @@ struct BudgetSections: View {
                 row("אימון כוח", plan.strength)
             }
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 12)
-        .background(plan.isShared ? Palette.gold.opacity(0.1) : Color.clear)
+        .padding(.horizontal, 16)
     }
 
     private func row(_ title: String, _ amount: Agorot) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 16) {
             Text(title)
                 .font(.callout.weight(.medium))
                 .foregroundStyle(Palette.ink)
-            Spacer(minLength: 4)
+            Spacer(minLength: 0)
             Text(shekels(amount))
-                .font(.subheadline.weight(.semibold))
+                .font(.callout.weight(.semibold))
                 .monospacedDigit()
-                .foregroundStyle(Palette.gold)
+                .foregroundStyle(Palette.goldLight)
         }
-        .frame(minHeight: 48)
+        .frame(minHeight: 56)
         .accessibilityElement(children: .combine)
     }
 }
@@ -203,11 +204,10 @@ private struct GoalRows: View {
     var body: some View {
         VStack(spacing: 0) {
             row(.run)
-            RowDivider(inset: 40)
+            RowDivider()
             row(.strength)
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 8)
+        .padding(.horizontal, 16)
         .card()
     }
 
@@ -262,7 +262,7 @@ private struct BudgetAmounts: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) { columns }
-            VStack(alignment: .leading, spacing: 6) { columns }
+            VStack(alignment: .leading, spacing: 8) { columns }
         }
     }
 
@@ -273,8 +273,8 @@ private struct BudgetAmounts: View {
     }
 
     private func column(_ title: String, _ amount: Agorot, _ kind: WorkoutKind? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 5) {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 4) {
                 if let kind {
                     Circle()
                         .fill(kind.tone)
@@ -282,10 +282,10 @@ private struct BudgetAmounts: View {
                 }
                 Text(title)
             }
-            .font(.caption)
+            .font(.footnote)
             .foregroundStyle(Palette.muted)
             Text(shekels(amount))
-                .font(.subheadline.weight(.semibold))
+                .font(.callout.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(Palette.ink)
                 .contentTransition(.numericText())

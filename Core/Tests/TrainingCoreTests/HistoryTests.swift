@@ -106,7 +106,7 @@ final class HistoryTests: XCTestCase {
         var l = ledger(run: 2, strength: 0)
         try add(run(at(7, 7)), to: &l)
         try add(run(at(8, 7)), to: &l)
-        l.setGoals(Goals(run: 3, strength: 0), now: at(9)) // from 13 December
+        l.setGoals(Goals(run: 3, strength: 0), from: midnight(13))
         try add(run(at(14, 7)), to: &l)
         try add(run(at(15, 7)), to: &l)
         XCTAssertEqual(l.history(now: at(21)).streak, 0, "two runs no longer met the goal")
@@ -117,7 +117,7 @@ final class HistoryTests: XCTestCase {
     func testWeekWithoutGoalsEndsTheStreak() throws {
         var l = ledger(run: 1, strength: 0)
         try add(run(at(7, 7)), to: &l)
-        l.setGoals(Goals(run: 0, strength: 0), now: at(9)) // from 13 December
+        l.setGoals(Goals(run: 0, strength: 0), from: midnight(13))
         try add(run(at(14, 7)), to: &l)
         XCTAssertEqual(l.history(now: at(10)).streak, 1)
         XCTAssertEqual(l.history(now: at(21)).streak, 0, "with no goals there is nothing to meet, as with the bonus")
