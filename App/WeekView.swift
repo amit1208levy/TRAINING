@@ -81,7 +81,7 @@ struct WeekView: View {
 
     @ViewBuilder private var workouts: some View {
         if summary.workouts.isEmpty {
-            Text("עוד אין אימונים השבוע. אחרי אימון לוחצים על + ובוחרים צילום מסך מ-Strava.")
+            Text("עוד אין אימונים השבוע. אחרי אימון לוחצים על\u{A0}+ ובוחרים צילום מסך מ-Strava.")
                 .font(.callout)
                 .foregroundStyle(Palette.muted)
                 .padding(24)

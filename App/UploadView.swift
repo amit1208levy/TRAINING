@@ -52,18 +52,22 @@ struct UploadView: View {
     @State private var saveFailed = false
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                header
-                content
-                    .transition(.opacity)
-                    .id(phase.step)
+        GeometryReader { area in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    header
+                    content
+                        .transition(.opacity)
+                        .id(phase.step)
+                }
+                .padding([.horizontal, .top], 24)
+                // The room of the home indicator is enough, on an iPhone that has one.
+                .padding(.bottom, max(0, 24 - area.safeAreaInsets.bottom))
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             }
-            .padding(24)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.hidden)
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .scrollIndicators(.hidden)
         .animation(.easeInOut(duration: 0.25), value: phase.step)
         .presentationDetents([.height(height)])
         .modifier(WindowGlass())
@@ -342,11 +346,11 @@ struct UploadView: View {
 }
 
 /// The glass of the window. From iOS 26 it is the system's own, floating above
-/// the edges of the screen.
+/// the edges of the screen, in the warm tone of the cards.
 private struct WindowGlass: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content
+            content.background { Rectangle().fill(Palette.glass).ignoresSafeArea() }
         } else {
             content
                 .presentationCornerRadius(32)

@@ -95,8 +95,8 @@ struct BottomFade: View {
         LinearGradient(
             stops: [
                 .init(color: Palette.page.opacity(0), location: 0),
-                .init(color: Palette.page.opacity(0.94), location: 0.48),
-                .init(color: Palette.page, location: 0.72),
+                .init(color: Palette.page.opacity(0.96), location: 0.34),
+                .init(color: Palette.page, location: 0.6),
             ],
             startPoint: .top, endPoint: .bottom
         )
@@ -121,9 +121,9 @@ struct ScreenHeader: View {
         VStack(alignment: .leading, spacing: 0) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 16) {
-                    state
+                    state.fixedSize()
                     Spacer(minLength: 0)
-                    sideText
+                    sideText.fixedSize()
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     state
@@ -144,6 +144,7 @@ struct ScreenHeader: View {
             .accessibilityAddTraits(.isHeader)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onSky()
     }
 
     private var sideText: some View {
@@ -172,6 +173,7 @@ struct StatePill: View {
                 .contentTransition(.opacity)
         }
         .padding(.horizontal, 12)
+        .padding(.vertical, 4)
         .frame(minHeight: 32)
         .glass(in: .capsule)
         .animation(.easeInOut(duration: 0.6), value: text)
@@ -183,7 +185,7 @@ extension StatePill {
     /// Whether payments arrive from Apple Pay.
     init(isApplePayConnected: Bool) {
         self.init(
-            text: isApplePayConnected ? "Apple Pay מחובר" : "Apple Pay לא מחובר",
+            text: isApplePayConnected ? "מחובר ל-Apple Pay" : "לא מחובר ל-Apple Pay",
             tone: isApplePayConnected ? Palette.sageDeep : Palette.muted
         )
     }
@@ -240,15 +242,19 @@ struct Facts: View {
             HStack(alignment: .top, spacing: 16) {
                 ForEach(facts.indices, id: \.self) { index in
                     if index > 0 { Spacer(minLength: 0) }
-                    VStack(alignment: .leading, spacing: 2) { texts(facts[index]) }
-                        .accessibilityElement(children: .combine)
+                    VStack(alignment: .leading, spacing: 2) {
+                        title(facts[index])
+                        value(facts[index])
+                    }
+                    .accessibilityElement(children: .combine)
                 }
             }
             VStack(spacing: 8) {
                 ForEach(facts.indices, id: \.self) { index in
                     HStack(spacing: 16) {
-                        texts(facts[index])
+                        title(facts[index])
                             .frame(maxWidth: .infinity, alignment: .leading)
+                        value(facts[index])
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -256,10 +262,13 @@ struct Facts: View {
         }
     }
 
-    @ViewBuilder private func texts(_ fact: Fact) -> some View {
+    private func title(_ fact: Fact) -> some View {
         Text(fact.title)
             .font(.footnote)
             .foregroundStyle(Palette.muted)
+    }
+
+    private func value(_ fact: Fact) -> some View {
         Text(fact.value)
             .font(.callout.weight(.semibold))
             .monospacedDigit()
@@ -287,9 +296,12 @@ struct BigAmount: View {
             Text(verbatim: "₪")
                 .font(.heading)
                 .foregroundStyle(Palette.goldLight)
+                .shadow(color: Palette.page.opacity(0.4), radius: 3)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.4)
+        // Keeps the number readable where the sky behind it is bright.
+        .shadow(color: Palette.page.opacity(0.6), radius: 14)
         // The font leaves room above and below its digits.
         .padding(.vertical, -6)
         .accessibilityElement(children: .ignore)

@@ -19,6 +19,9 @@ struct Page<Content: View>: View {
     var bottomSpace = BottomBar.space
     @ViewBuilder let content: (GeometryProxy) -> Content
 
+    /// How tall the text on the sky is.
+    @State private var skyTextHeight: CGFloat = 0
+
     private var isOverRoad: Bool {
         if case .road = picture { true } else { false }
     }
@@ -33,17 +36,41 @@ struct Page<Content: View>: View {
                     .padding(.bottom, bottomSpace)
                     .background(alignment: .top) {
                         if case .road(let sign) = picture {
-                            MovingRoad(sign: sign, width: area.size.width, topInset: area.safeAreaInsets.top)
+                            MovingRoad(
+                                sign: sign, width: area.size.width,
+                                topInset: area.safeAreaInsets.top, textBottom: area.safeAreaInsets.top + 8 + skyTextHeight
+                            )
                         }
                     }
                     .overlay(alignment: .top) { ClockFade(topInset: area.safeAreaInsets.top) }
                     .environment(\.isOverRoad, isOverRoad)
             }
             .scrollIndicators(.hidden)
+            .onPreferenceChange(SkyTextHeight.self) { [$skyTextHeight] in $skyTextHeight.wrappedValue = $0 }
         }
         .coordinateSpace(.named(screenSpace))
         .background {
             if isOverRoad { Palette.page.ignoresSafeArea() } else { SoftLight() }
+        }
+    }
+}
+
+private struct SkyTextHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+extension View {
+    /// Marks the text at the top of a screen. When it is tall, for example in
+    /// large text, the picture moves down, so the sun and the road stay below it.
+    func onSky() -> some View {
+        background {
+            GeometryReader { text in
+                Color.clear.preference(key: SkyTextHeight.self, value: text.size.height)
+            }
         }
     }
 }
@@ -54,14 +81,14 @@ private struct ClockFade: View {
 
     var body: some View {
         LinearGradient(
-            stops: [.init(color: Palette.page.opacity(0.92), location: 0.48), .init(color: Palette.page.opacity(0), location: 1)],
+            stops: [.init(color: Palette.page.opacity(0.97), location: 0.5), .init(color: Palette.page.opacity(0), location: 1)],
             startPoint: .top, endPoint: .bottom
         )
         .frame(height: topInset + 24)
         .visualEffect { fade, view in
             // Stays at the top of the screen while the content moves under it.
             let scrolled = max(0, -topInset - view.frame(in: .named(screenSpace)).minY)
-            return fade.offset(y: scrolled).opacity(min(1, scrolled / 64))
+            return fade.offset(y: scrolled).opacity(min(1, scrolled / 24))
         }
         .padding(.top, -topInset)
         .allowsHitTesting(false)
@@ -85,6 +112,8 @@ private enum RoadLayout {
     static let size = CGSize(width: 402, height: 748)
     /// How much of the top of the picture is above the screen.
     static let hidden: CGFloat = 40
+    /// The top of the sun in the picture. The text on the sky ends above it.
+    static let sun: CGFloat = 269
 
     static func scale(for width: CGFloat) -> CGFloat { width / size.width }
 }
@@ -100,7 +129,7 @@ struct SoftLight: View {
                 .resizable()
                 .interpolation(.high)
                 .frame(width: area.size.width, height: RoadLayout.size.height * scale)
-                .overlay { RoadEnd() }
+                .overlay { RoadEdges() }
                 .overlay { Palette.page.opacity(0.45) }
                 .offset(y: -RoadLayout.hidden * scale)
         }
@@ -111,11 +140,13 @@ struct SoftLight: View {
     }
 }
 
-/// The bottom of a picture, fading into the page.
-private struct RoadEnd: View {
+/// The top and the bottom of a picture, fading into the page.
+private struct RoadEdges: View {
     var body: some View {
         LinearGradient(
             stops: [
+                .init(color: Palette.page, location: 0),
+                .init(color: Palette.page.opacity(0), location: RoadLayout.hidden / RoadLayout.size.height),
                 .init(color: Palette.page.opacity(0), location: 0.7),
                 .init(color: Palette.page.opacity(0.5), location: 0.82),
                 .init(color: Palette.page, location: 0.976),
@@ -131,13 +162,17 @@ private struct MovingRoad: View {
     let sign: String?
     let width: CGFloat
     let topInset: CGFloat
+    /// Where the text on the sky ends on the screen.
+    let textBottom: CGFloat
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let scale = RoadLayout.scale(for: width)
         let height = RoadLayout.size.height * scale
-        let top = topInset + RoadLayout.hidden * scale
+        // The last line of the text has some room below it.
+        let lowered = max(0, textBottom - 8 - (RoadLayout.sun - RoadLayout.hidden) * scale)
+        let top = topInset + RoadLayout.hidden * scale - lowered
         let slowness = reduceMotion ? 0 : 0.65
         ZStack(alignment: .top) {
             RoadPicture(sign: sign, width: width)
@@ -190,6 +225,7 @@ private struct RoadPicture: View {
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .padding(.horizontal, 12)
+                    .padding(.vertical, 2)
                     .frame(minHeight: 24)
                     .glass(in: .capsule)
                     .rise(0.4)
@@ -199,7 +235,7 @@ private struct RoadPicture: View {
             }
         }
         .frame(width: width, height: height)
-        .overlay { RoadEnd() }
+        .overlay { RoadEdges() }
         // The places are the picture's own, and it looks the same in every language.
         .environment(\.layoutDirection, .leftToRight)
     }

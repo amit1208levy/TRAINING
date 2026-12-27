@@ -3,8 +3,8 @@ import TrainingCore
 import UIKit
 
 /// The colors of the design: black, gold for money and the main buttons, and
-/// layers of dark glass over the pictures. Each text color was checked against
-/// the pictures and the glass it sits on, at a contrast of 4.5:1 or more.
+/// layers of dark glass over the pictures. The text was checked against what is
+/// behind it: a contrast of 4.5:1 or more, and 3:1 for the large number.
 enum Palette {
     // Surfaces, from the page up.
     static let page = Color(hex: 0x0B0A09)

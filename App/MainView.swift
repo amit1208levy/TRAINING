@@ -28,7 +28,7 @@ struct MainView: View {
                 Spacer()
                 BottomBar(screen: $screen) { isAddingWorkout = true }
                     .background(alignment: .bottom) {
-                        BottomFade().frame(height: 136)
+                        BottomFade().frame(height: 128)
                     }
             }
             // The bar stays behind the keyboard, like a system tab bar.

@@ -88,7 +88,8 @@ struct BudgetSections: View {
             }
             .padding(.leading, 8)
         }
-        .padding(16)
+        .padding([.horizontal, .top], 16)
+        .padding(.bottom, 8)
         .card()
     }
 
@@ -110,7 +111,8 @@ struct BudgetSections: View {
                 .padding(.leading, 8)
             }
         }
-        .padding(16)
+        .padding([.horizontal, .top], 16)
+        .padding(.bottom, plan.isByDistance ? 8 : 16)
         .card()
     }
 

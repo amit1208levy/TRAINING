@@ -17,25 +17,39 @@ struct ExpensesView: View {
 
     var body: some View {
         NavigationStack {
-            Page(picture: .light) { _ in
-                VStack(alignment: .leading, spacing: 24) {
-                    ScreenHeader(
-                        state: StatePill(isApplePayConnected: isConnected),
-                        side: weeks.range(from: summary.weekStart, to: summary.lastDay),
-                        title: "הוצאת השבוע", amount: summary.spent
-                    )
-                    chart
-                        .rise(0.2)
-                }
-                TitledSection("תשלומים") {
-                    payments
-                    Note("תשלומי Apple Pay בהצמדה נרשמים כאן לבד. קניות באינטרנט, מזומן וביט לא נספרים. כדי לתקן סכום לוחצים על התשלום.")
-                }
-                .rise(0.28)
+            ScrollViewReader { scroll in
+                screen
+                    .onChange(of: isTyping) {
+                        guard isTyping, let editing else { return }
+                        Task {
+                            // Once the keyboard is up, the whole form moves above it.
+                            try? await Task.sleep(for: .seconds(0.4))
+                            withAnimation(.snappy) { scroll.scrollTo(editing, anchor: .center) }
+                        }
+                    }
             }
-            .scrollDismissesKeyboard(.interactively)
             .toolbar(.hidden, for: .navigationBar)
         }
+    }
+
+    private var screen: some View {
+        Page(picture: .light) { _ in
+            VStack(alignment: .leading, spacing: 24) {
+                ScreenHeader(
+                    state: StatePill(isApplePayConnected: isConnected),
+                    side: weeks.range(from: summary.weekStart, to: summary.lastDay),
+                    title: "הוצאת השבוע", amount: summary.spent
+                )
+                chart
+                    .rise(0.2)
+            }
+            TitledSection("תשלומים") {
+                payments
+                Note("תשלומי Apple Pay בהצמדה נרשמים כאן לבד. קניות באינטרנט, מזומן וביט לא נספרים. כדי לתקן סכום לוחצים על התשלום.")
+            }
+            .rise(0.28)
+        }
+        .scrollDismissesKeyboard(.interactively)
     }
 
     // MARK: The week
@@ -101,7 +115,7 @@ struct ExpensesView: View {
             VStack(spacing: 0) {
                 ForEach(summary.expenses) { expense in
                     row(expense)
-                    if editing == expense.id { form(for: expense) }
+                    if editing == expense.id { form(for: expense).id(expense.id) }
                     if expense.id != summary.expenses.last?.id {
                         RowDivider()
                     }

@@ -70,12 +70,14 @@ final class ScreenshotTests: XCTestCase {
         app.launch()
         waitForWeek()
         shot("11-week-data")
+        // Halfway, where the cards are over the bright part of the picture.
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -240)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        sleep(1)
+        shot("12-week-data-halfway")
         app.swipeUp()
         sleep(1)
-        shot("12-week-data-scrolled")
-        app.swipeUp()
-        sleep(1)
-        shot("13-week-data-end")
+        shot("13-week-data-scrolled")
 
         tab("הגדרות")
         shot("14-settings-data")

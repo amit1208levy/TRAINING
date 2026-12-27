@@ -17,7 +17,9 @@ enum SampleData {
     /// -sampleWorkout. The simulator has no screenshots from Strava to choose.
     static func workout(now: Date) -> Workout? {
         guard ProcessInfo.processInfo.arguments.contains("-sampleWorkout") else { return nil }
-        return Workout(kind: .run, startedAt: now.addingTimeInterval(-3600), distanceMeters: 5000)
+        // An hour ago, but never before this week, where it would not count.
+        let start = max(WeekCalendar().weekStart(of: now), now.addingTimeInterval(-3600))
+        return Workout(kind: .run, startedAt: start, distanceMeters: 5000)
     }
 
     /// A file with the sample data in a new folder, when the app was opened with
