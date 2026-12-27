@@ -11,6 +11,19 @@ func shekels(_ amount: Agorot) -> String {
     (Decimal(amount) / 100).formatted(.currency(code: "ILS").precision(.fractionLength(amount % 100 == 0 ? 0 : 2)).locale(.app))
 }
 
+/// "+26 ₪", for money that a workout adds.
+func plusShekels(_ amount: Agorot) -> String {
+    (Decimal(amount) / 100).formatted(
+        .currency(code: "ILS").precision(.fractionLength(amount % 100 == 0 ? 0 : 2)).sign(strategy: .always()).locale(.app)
+    )
+}
+
+/// "86.60" or "1,234": an amount without the ₪, for showing it large with a small ₪ beside it.
+func amountNumber(_ amount: Agorot, fraction: Int? = nil, plus: Bool = false) -> String {
+    let style = Decimal.FormatStyle.number.precision(.fractionLength(fraction ?? (amount % 100 == 0 ? 0 : 2))).locale(.app)
+    return (Decimal(amount) / 100).formatted(plus ? style.sign(strategy: .always()) : style)
+}
+
 /// "12.9", to be edited in a text field.
 func editableShekels(_ amount: Agorot) -> String {
     (Decimal(amount) / 100).formatted(.number.grouping(.never).locale(.app))
@@ -33,6 +46,9 @@ extension WeekCalendar {
     /// "יום חמישי, 24 בדצמבר"
     func fullDay(_ date: Date) -> String { date.formatted(style.weekday(.wide).day().month(.wide)) }
 
+    /// "דצמבר"
+    func month(_ date: Date) -> String { date.formatted(style.month(.wide)) }
+
     /// "20:10"
     func time(_ date: Date) -> String { date.formatted(style.hour().minute()) }
 
@@ -44,4 +60,9 @@ extension WeekCalendar {
         }
         return Date.IntervalFormatStyle(locale: .app, calendar: calendar, timeZone: calendar.timeZone).day().month(.wide).format(first..<last)
     }
+}
+
+extension String {
+    /// Keeps a short text such as "×1.5" in its order inside Hebrew.
+    var leftToRight: String { "\u{2066}\(self)\u{2069}" }
 }

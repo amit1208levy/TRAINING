@@ -9,10 +9,11 @@ final class ScreenshotTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = true
         app.launchArguments += ["-AppleLanguages", "(he)", "-AppleLocale", "he_IL"]
-        app.launch()
     }
 
     func testEveryScreen() {
+        app.launch()
+
         // First launch: choosing goals.
         let start = app.buttons["התחלה"]
         XCTAssertTrue(start.waitForExistence(timeout: 20), "The setup screen did not appear")
@@ -46,6 +47,42 @@ final class ScreenshotTests: XCTestCase {
             }
             sleep(2)
             shot("08-new-workout")
+        }
+    }
+
+    /// The same screens with made-up workouts and payments in them (App/SampleData.swift).
+    func testScreensWithData() {
+        app.launchArguments.append("-sampleData")
+        app.launch()
+
+        let add = app.buttons["אימון חדש"]
+        XCTAssertTrue(add.waitForExistence(timeout: 20), "The week screen did not appear")
+        sleep(3)
+        shot("11-week-data")
+        app.swipeUp()
+        sleep(1)
+        shot("12-week-data-scrolled")
+        app.swipeUp()
+        sleep(1)
+        shot("13-week-data-end")
+
+        tab("הגדרות")
+        sleep(1)
+        shot("14-settings-data")
+
+        tab("הוצאות")
+        sleep(2)
+        shot("15-expenses-data")
+        app.swipeUp()
+        sleep(1)
+        shot("16-expenses-data-scrolled")
+        // Last, because the keyboard stays open over the bar: the payment that
+        // arrived without an amount opens a field for it.
+        let missing = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "המאפייה")).firstMatch
+        if missing.waitForExistence(timeout: 5) {
+            missing.tap()
+            sleep(2)
+            shot("17-expenses-data-amount")
         }
     }
 

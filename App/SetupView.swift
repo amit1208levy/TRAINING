@@ -8,24 +8,87 @@ struct SetupView: View {
     @State private var pay = PayRules(run: .perKilometer(500), strength: 4000)
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Text("כל אימון מוסיף כסף לתקציב שלך, וכל תשלום ב-Apple Pay מוריד ממנו. אחרי ששני היעדים הושלמו, אימון נוסף מזכה פי 1.5.")
-                }
-                Section("יעד שבועי") { GoalRows(goals: $goals) }
-                Section {
-                    PayRows(pay: $pay)
-                } header: {
-                    Text("כמה שווה אימון")
-                } footer: {
-                    Text("את הכול אפשר לשנות אחר כך בהגדרות.")
-                }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Coin()
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, 18)
+                Text("קובעים יעדים")
+                    .font(.serif(34, relativeTo: .largeTitle))
+                    .foregroundStyle(Palette.ink)
+                    .accessibilityAddTraits(.isHeader)
+                    .rise(0.1)
+                    .padding(.bottom, 8)
+                Text("כל אימון מוסיף כסף לתקציב שלך, וכל תשלום ב-Apple Pay מוריד ממנו. אחרי ששני היעדים הושלמו, אימון נוסף מזכה \(Text("פי 1.5").fontWeight(.semibold).foregroundStyle(Palette.gold)).")
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .rise(0.16)
+                    .padding(.bottom, 20)
+                TitledSection("יעד שבועי") { GoalRows(goals: $goals) }
+                    .rise(0.22)
+                    .padding(.bottom, 18)
+                TitledSection("כמה שווה אימון") { PayRows(pay: $pay) }
+                    .rise(0.28)
+                    .padding(.bottom, 10)
+                Note("את הכול אפשר לשנות אחר כך בהגדרות.")
+                    .rise(0.32)
             }
-            .navigationTitle("קובעים יעדים")
-            .safeAreaInset(edge: .bottom) {
-                MainButton("התחלה") { store.start(goals: goals, pay: pay) }
-            }
+            .padding(.horizontal, 20)
+            .padding(.top, 24)
+            .padding(.bottom, 16)
         }
+        .scrollIndicators(.hidden)
+        .background(Palette.page)
+        .bottomButton {
+            MainButton("התחלה", icon: "chevron.forward") { store.start(goals: goals, pay: pay) }
+                .rise(0.36)
+        }
+    }
+}
+
+/// The gold coin at the top of the first screen, with a ring of ticks that
+/// turns slowly and a spark going round it.
+private struct Coin: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isIn = false
+    @State private var isTurning = false
+    @State private var isOrbiting = false
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(Palette.gold.opacity(0.28), lineWidth: 1)
+                .frame(width: 108, height: 108)
+            Circle()
+                .stroke(Palette.gold.opacity(0.55), style: StrokeStyle(lineWidth: 5, dash: [1, 3.92]))
+                .frame(width: 94, height: 94)
+                .rotationEffect(.degrees(isTurning ? 360 : 0))
+            Circle()
+                .fill(Palette.coin)
+                .frame(width: 72, height: 72)
+                .shadow(color: Palette.gold.opacity(0.3), radius: 14, y: 6)
+            Circle()
+                .stroke(Palette.goldInk.opacity(0.28), lineWidth: 1)
+                .frame(width: 62, height: 62)
+            Text(verbatim: "₪")
+                .font(.custom(Serif.medium.name, fixedSize: 30))
+                .foregroundStyle(Palette.goldInk)
+            Circle()
+                .fill(Palette.goldLight)
+                .frame(width: 6, height: 6)
+                .offset(y: -54)
+                .rotationEffect(.degrees(isOrbiting ? 360 : 0))
+        }
+        .frame(width: 112, height: 112)
+        .scaleEffect(isIn || reduceMotion ? 1 : 0.55)
+        .rotationEffect(.degrees(isIn || reduceMotion ? 0 : -40))
+        .opacity(isIn || reduceMotion ? 1 : 0)
+        .onAppear {
+            withAnimation(.spring(response: 0.9, dampingFraction: 0.8)) { isIn = true }
+        }
+        .animateForever(.linear(duration: 48).repeatForever(autoreverses: false)) { isTurning = true }
+        .animateForever(.linear(duration: 7).repeatForever(autoreverses: false)) { isOrbiting = true }
+        .accessibilityHidden(true)
     }
 }
