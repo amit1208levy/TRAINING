@@ -12,18 +12,30 @@ struct MainView: View {
     var body: some View {
         let summary = ledger.summary(now: store.now)
         ZStack {
-            switch screen {
-            case .week: WeekView(summary: summary, weeks: ledger.weeks)
-            case .expenses: ExpensesView(summary: summary, weeks: ledger.weeks, isConnected: !ledger.expenses.isEmpty)
-            case .settings: SettingsView(ledger: ledger)
+            Group {
+                switch screen {
+                case .week:
+                    WeekView(summary: summary, history: ledger.history(now: store.now), weeks: ledger.weeks, now: store.now)
+                case .expenses:
+                    ExpensesView(summary: summary, weeks: ledger.weeks, now: store.now, isConnected: !ledger.expenses.isEmpty)
+                case .settings:
+                    SettingsView(ledger: ledger)
+                }
             }
-            VStack {
+            .transition(.opacity)
+
+            VStack(spacing: 0) {
                 Spacer()
                 BottomBar(screen: $screen) { isAddingWorkout = true }
+                    .background(alignment: .bottom) {
+                        BottomFade().frame(height: 130)
+                    }
             }
             // The bar stays behind the keyboard, like a system tab bar.
             .ignoresSafeArea(edges: .bottom)
         }
+        .animation(.easeOut(duration: 0.22), value: screen)
+        .background(Palette.page.ignoresSafeArea())
         .sheet(isPresented: $isAddingWorkout) {
             UploadView(ledger: ledger)
         }
@@ -51,8 +63,8 @@ struct BottomBar: View {
         }
     }
 
-    static let height: CGFloat = 62
-    static let margin: CGFloat = 24
+    static let height: CGFloat = 64
+    static let margin: CGFloat = 22
 
     @Binding var screen: Screen
     let addWorkout: () -> Void
@@ -64,63 +76,81 @@ struct BottomBar: View {
             HStack(spacing: 0) {
                 ForEach(Screen.allCases, id: \.self) { button(for: $0) }
             }
-            .padding(4)
+            .padding(5)
             .frame(height: Self.height)
-            .modifier(BarSurface())
+            .background(Palette.bar, in: .capsule)
+            .overlay { Capsule().strokeBorder(Palette.ink.opacity(0.08), lineWidth: 1) }
+            .shadow(color: .black.opacity(0.6), radius: 16, y: 12)
             .animation(.snappy, value: screen)
+            .sensoryFeedback(.selection, trigger: screen)
 
-            Button(action: addWorkout) {
-                Image(systemName: "plus")
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(Color(.systemBackground))
-                    .frame(width: Self.height, height: Self.height)
-                    .background(Color.primary, in: .circle)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("אימון חדש")
-            .accessibilityShowsLargeContentViewer { Label("אימון חדש", systemImage: "plus") }
+            AddButton(action: addWorkout)
         }
         .padding(.horizontal, 16)
         .padding(.bottom, Self.margin)
     }
 
     private func button(for item: Screen) -> some View {
-        Button {
+        let isOn = item == screen
+        return Button {
             screen = item
         } label: {
-            VStack(spacing: 1) {
+            VStack(spacing: 2) {
                 Image(systemName: item.icon)
-                    .font(.system(size: 20, weight: .medium))
-                    .frame(height: 26)
+                    .font(.system(size: 19, weight: .medium))
+                    .frame(height: 24)
+                    .accessibilityHidden(true)
                 Text(item.title)
                     .font(.system(size: 11, weight: .semibold))
             }
-            .opacity(item == screen ? 1 : 0.6)
+            .foregroundStyle(isOn ? Palette.gold : Palette.muted)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
-                if item == screen {
+                if isOn {
                     Capsule()
-                        .fill(Color.primary.opacity(0.1))
+                        .fill(Palette.tabOn)
                         .matchedGeometryEffect(id: "selected", in: namespace)
                 }
             }
             .contentShape(.capsule)
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(item == screen ? .isSelected : [])
+        .buttonStyle(Pressable(scale: 0.94))
+        .accessibilityAddTraits(isOn ? .isSelected : [])
         .accessibilityShowsLargeContentViewer { Label(item.title, systemImage: item.icon) }
     }
 }
 
-/// Glass where the system has it, and the material that came before it elsewhere.
-private struct BarSurface: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular, in: .capsule)
-        } else {
-            content
-                .background(.regularMaterial, in: .capsule)
-                .shadow(color: .black.opacity(0.12), radius: 15, y: 8)
+/// The gold + that opens a new workout, with a ring that keeps growing out of it.
+private struct AddButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "plus")
+                .font(.system(size: 26, weight: .semibold))
+                .foregroundStyle(Palette.goldInk)
+                .frame(width: BottomBar.height, height: BottomBar.height)
+                .background(Palette.goldFill, in: .circle)
+                .shadow(color: Palette.gold.opacity(0.35), radius: 14, y: 10)
         }
+        .buttonStyle(Pressable(scale: 0.92))
+        .accessibilityLabel("אימון חדש")
+        .accessibilityShowsLargeContentViewer { Label("אימון חדש", systemImage: "plus") }
+        .background { Halo() }
+    }
+}
+
+private struct Halo: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isOut = false
+
+    var body: some View {
+        Circle()
+            .strokeBorder(Palette.gold, lineWidth: 2)
+            .scaleEffect(isOut ? 1.5 : 1)
+            .opacity(reduceMotion || isOut ? 0 : 0.5)
+            .animateForever(.easeOut(duration: 2.6).repeatForever(autoreverses: false)) { isOut = true }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
