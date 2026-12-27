@@ -95,6 +95,56 @@ extension WeekSummary {
     }
 }
 
+extension WeekSummary {
+    /// How far the goals are, for the top of the week screen: "עוד 2 אימונים ליעד".
+    var goalNote: String {
+        let left = WorkoutKind.allCases.reduce(0) { $0 + max(0, goals[$1] - done[$1, default: 0]) }
+        if WorkoutKind.allCases.allSatisfy({ goals[$0] == 0 }) { return "אין יעד השבוע" }
+        if left == 0 { return "היעד הושלם" }
+        return left == 1 ? "עוד אימון אחד ליעד" : "עוד \(left) אימונים ליעד"
+    }
+
+    /// What was spent out of what there was to spend this week: "הוצאת 37 ₪ מתוך 262 ₪".
+    var spentNote: String {
+        "הוצאת \(shekels(spent)) מתוך \(shekels(max(0, carriedOver + earned)))"
+    }
+}
+
+extension PaymentMethod {
+    var title: String {
+        switch self {
+        case .bit: "ביט"
+        case .cash: "מזומן"
+        case .transfer: "העברה בנקאית"
+        case .card: "כרטיס אשראי"
+        case .other: "אחר"
+        }
+    }
+}
+
+extension AlertKind {
+    var title: String {
+        switch self {
+        case .overspend: "חריגה מהתקציב"
+        case .goalsOutOfReach: "יעד שכבר לא יושלם"
+        case .reminder: "תזכורת ביום חמישי"
+        }
+    }
+
+    var note: String {
+        switch self {
+        case .overspend: "מיד כשהוצאה גדולה ממה שנשאר"
+        case .goalsOutOfReach: "ב-19:00, כשנשארו בשבוע פחות ימים מהאימונים שחסרים"
+        case .reminder: "ב-19:00, אם היעד עוד לא הושלם"
+        }
+    }
+}
+
+/// "עוד אימון אחד", "עוד 3 אימונים"
+func workoutsLeft(_ count: Int) -> String {
+    count == 1 ? "עוד אימון אחד" : "עוד \(count) אימונים"
+}
+
 extension History {
     /// "9 ימים עם אימון"
     var activeDaysNote: String {

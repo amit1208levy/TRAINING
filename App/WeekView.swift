@@ -2,8 +2,9 @@ import SwiftUI
 import TrainingCore
 
 /// What is left to spend, the goals on the road to the week's end, the weeks
-/// behind and the workouts of this week.
+/// behind and the workouts of this week. The cards open charts.
 struct WeekView: View {
+    let ledger: Ledger
     let summary: WeekSummary
     let history: History
     let weeks: WeekCalendar
@@ -26,25 +27,60 @@ struct WeekView: View {
 
     var body: some View {
         let isOver = summary.balance < 0
-        Page(picture: .road(sign: sign)) { area in
-            VStack(alignment: .leading, spacing: 0) {
-                ScreenHeader(
-                    state: StatePill(text: summary.bonusNote, tone: stateTone),
-                    side: weeks.range(from: summary.weekStart, to: summary.lastDay),
-                    title: isOver ? "הוצאת יותר מהתקציב" : "נשאר לך להוציא",
-                    amount: summary.balance, color: isOver ? Palette.rose : Palette.bright
-                )
-                Spacer(minLength: 160)
-                GoalsCard(summary: summary)
-                    .rise(0.24)
-            }
-            // The goals end just above the bar, whatever the height of the iPhone.
-            .frame(minHeight: area.size.height + area.safeAreaInsets.bottom - BottomBar.space - Metrics.margin - 8)
+        NavigationStack {
+            Page(picture: .road(sign: sign)) { area in
+                VStack(alignment: .leading, spacing: 0) {
+                    ScreenHeader(
+                        state: StatePill(text: summary.goalNote, tone: stateTone),
+                        side: weeks.range(from: summary.weekStart, to: summary.lastDay),
+                        title: isOver ? "הוצאת יותר מהתקציב" : "נשאר לך להוציא",
+                        amount: summary.balance, color: isOver ? Palette.rose : Palette.bright,
+                        detail: summary.spentNote
+                    )
+                    Spacer(minLength: 160)
+                    toWeeks { GoalsCard(summary: summary) }
+                        .rise(0.24)
+                }
+                // The goals end just above the bar, whatever the height of the iPhone.
+                .frame(minHeight: area.size.height + area.safeAreaInsets.bottom - BottomBar.space - Metrics.margin - 8)
 
-            tiles
-            TitledSection("ארבעת השבועות האחרונים") { Heatmap(history: history, weeks: weeks, now: now) }
-            TitledSection("האימונים השבוע") { workouts }
+                tiles
+                TitledSection("ארבעת השבועות האחרונים") {
+                    toWeeks { Heatmap(history: history, weeks: weeks, now: now) }
+                }
+                TitledSection("האימונים השבוע") { workouts }
+            }
+            .toolbar(.hidden, for: .navigationBar)
         }
+    }
+
+    // MARK: The charts
+
+    /// A card that opens the charts of the last weeks.
+    private func toWeeks<Label: View>(@ViewBuilder _ label: () -> Label) -> some View {
+        NavigationLink {
+            WeeksChartView(points: ledger.weekPoints(now: now), streak: history.streak, weeks: weeks)
+        } label: {
+            label()
+                .multilineTextAlignment(.leading)
+                .contentShape(.rect)
+        }
+        .buttonStyle(Pressable(scale: 0.98))
+        .accessibilityHint("פותח גרפים של השבועות האחרונים")
+        .accessibilityIdentifier("weeksChart")
+    }
+
+    private func toMonths<Label: View>(@ViewBuilder _ label: () -> Label) -> some View {
+        NavigationLink {
+            MonthsChartView(points: ledger.monthPoints(now: now), weeks: weeks)
+        } label: {
+            label()
+                .multilineTextAlignment(.leading)
+                .contentShape(.rect)
+        }
+        .buttonStyle(Pressable(scale: 0.98))
+        .accessibilityHint("פותח גרפים של החודשים האחרונים")
+        .accessibilityIdentifier("monthsChart")
     }
 
     // MARK: The weeks behind
@@ -52,8 +88,8 @@ struct WeekView: View {
     private var tiles: some View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(spacing: 16))
         return layout {
-            tile("\(history.streak)", history.streak == 1 ? "שבוע ברצף" : "שבועות ברצף")
-            tile(shekels(history.earnedThisMonth), "הרווחת ב\(weeks.month(now))", color: Palette.goldLight)
+            toWeeks { tile("\(history.streak)", history.streak == 1 ? "שבוע ברצף" : "שבועות ברצף") }
+            toMonths { tile(shekels(history.earnedThisMonth), "הרווחת ב\(weeks.month(now))", color: Palette.goldLight) }
         }
     }
 
@@ -74,6 +110,7 @@ struct WeekView: View {
         .padding(.horizontal, 24)
         .padding(.vertical, 16)
         .card()
+        .overlay(alignment: .topTrailing) { ChartMark() }
         .accessibilityElement(children: .combine)
     }
 
@@ -121,6 +158,17 @@ struct WeekView: View {
         .padding(.vertical, 8)
         .frame(minHeight: 64)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The small sign on a card that it opens a chart.
+private struct ChartMark: View {
+    var body: some View {
+        Image(systemName: "chart.bar.xaxis")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Palette.muted)
+            .padding(16)
+            .accessibilityHidden(true)
     }
 }
 

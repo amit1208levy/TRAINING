@@ -78,6 +78,10 @@ enum SampleData {
         payment("בית הקפה", passed(0.7), 1290)
         // Arrived from Shortcuts without an amount.
         payment("המאפייה", passed(0.9), nil)
+        // Paid in Bit, and typed in by hand.
+        if let bit = Expense(paidAt: passed(0.6), title: "פיצה עם חברים", amount: 3000, method: .bit) {
+            ledger.addTyped(bit, now: now)
+        }
         return ledger
     }
 }

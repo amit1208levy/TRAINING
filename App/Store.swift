@@ -86,6 +86,36 @@ final class Store {
         return result
     }
 
+    /// Changes the payments and saves them. When the change took more than was
+    /// left, the overspending notification goes out.
+    @discardableResult
+    func updatePayments<Result>(_ change: (inout Ledger) throws -> Result) throws -> Result {
+        var overspent = false
+        let result = try update { (ledger: inout Ledger) throws -> Result in
+            let before = ledger
+            let result = try change(&ledger)
+            let after = ledger
+            overspent = before.overspends(after: { $0 = after }, now: .now)
+            return result
+        }
+        if overspent, case .ready(let ledger) = status {
+            Notifier.overspent(balance: ledger.summary(now: now).balance)
+        }
+        return result
+    }
+
+    /// For payments changed on the screen: a failure is shown there. Returns
+    /// whether the change was made and saved.
+    @discardableResult
+    func changePayments(_ change: (inout Ledger) -> Bool) -> Bool {
+        do {
+            return try updatePayments(change)
+        } catch {
+            saveFailed = true
+            return false
+        }
+    }
+
     /// For changes made on the screen: a failure is shown there. Returns whether it was saved.
     @discardableResult
     func change(_ change: (inout Ledger) -> Void) -> Bool {

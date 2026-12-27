@@ -1,13 +1,18 @@
 import SwiftUI
 import TrainingCore
 
-/// The three screens, with the bar that switches between them.
+/// The two screens, with the bar that switches between them. The settings
+/// open from the ⋯ at the top of both.
 struct MainView: View {
     let ledger: Ledger
 
     @Environment(Store.self) private var store
     @State private var screen = BottomBar.Screen.week
     @State private var isAddingWorkout = false
+    @State private var isShowingSettings = false
+
+    /// Whether payments arrive from Apple Pay. Payments typed in by hand don't tell.
+    private var isConnected: Bool { ledger.expenses.contains { !$0.isManual } }
 
     var body: some View {
         let summary = ledger.summary(now: store.now)
@@ -15,14 +20,13 @@ struct MainView: View {
             Group {
                 switch screen {
                 case .week:
-                    WeekView(summary: summary, history: ledger.history(now: store.now), weeks: ledger.weeks, now: store.now)
+                    WeekView(ledger: ledger, summary: summary, history: ledger.history(now: store.now), weeks: ledger.weeks, now: store.now)
                 case .expenses:
-                    ExpensesView(summary: summary, weeks: ledger.weeks, now: store.now, isConnected: !ledger.expenses.isEmpty)
-                case .settings:
-                    SettingsView(ledger: ledger)
+                    ExpensesView(summary: summary, weeks: ledger.weeks, now: store.now, isConnected: isConnected)
                 }
             }
             .transition(.opacity)
+            .environment(\.cornerButton, CornerButton(icon: "ellipsis", label: "הגדרות") { isShowingSettings = true })
 
             VStack(spacing: 0) {
                 Spacer()
@@ -40,19 +44,31 @@ struct MainView: View {
             // The balance rolls to its new amount while the window closes.
             UploadView(ledger: ledger) { screen = .week }
         }
+        .sheet(isPresented: $isShowingSettings) {
+            SettingsView(ledger: ledger, isConnected: isConnected)
+        }
         .sensoryFeedback(.success, trigger: ledger.entries.count)
+        .task { await Notifier.askPermission() }
+        // After every change, and when a new week starts, the evening notifications are scheduled again.
+        .task(id: AlertsKey(ledger: ledger, week: ledger.weeks.weekStart(of: store.now))) {
+            await Notifier.schedule(for: ledger)
+        }
     }
+}
+
+private struct AlertsKey: Equatable {
+    let ledger: Ledger
+    let week: Date
 }
 
 struct BottomBar: View {
     enum Screen: CaseIterable {
-        case week, expenses, settings
+        case week, expenses
 
         var title: LocalizedStringKey {
             switch self {
             case .week: "השבוע"
             case .expenses: "הוצאות"
-            case .settings: "הגדרות"
             }
         }
 
@@ -60,7 +76,6 @@ struct BottomBar: View {
             switch self {
             case .week: "house"
             case .expenses: "creditcard"
-            case .settings: "slider.horizontal.3"
             }
         }
     }

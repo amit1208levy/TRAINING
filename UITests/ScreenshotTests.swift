@@ -35,7 +35,7 @@ final class ScreenshotTests: XCTestCase {
         tab("הוצאות")
         shot("04-expenses")
 
-        tab("הגדרות")
+        openSettings()
         shot("05-settings")
         app.swipeUp()
         sleep(1)
@@ -45,7 +45,10 @@ final class ScreenshotTests: XCTestCase {
             guide.tap()
             sleep(2)
             shot("10-apple-pay")
+            app.navigationBars.buttons.firstMatch.tap()
+            sleep(1)
         }
+        closeSettings()
 
         // New workout: the system photo picker opens over the window right away.
         tab("השבוע")
@@ -78,16 +81,43 @@ final class ScreenshotTests: XCTestCase {
         app.swipeUp()
         sleep(1)
         shot("13-week-data-scrolled")
+        chart("monthsChart", "31-chart-months")
+        app.swipeDown()
+        app.swipeDown()
+        sleep(1)
+        chart("weeksChart", "30-chart-weeks")
 
-        tab("הגדרות")
+        openSettings()
         shot("14-settings-data")
+        app.swipeUp()
+        sleep(1)
+        shot("32-settings-alerts")
+        app.swipeDown()
+        sleep(1)
         budget()
+        closeSettings()
 
         tab("הוצאות")
         shot("15-expenses-data")
         app.swipeUp()
         sleep(1)
         shot("16-expenses-data-scrolled")
+        let add = app.buttons["הוספת הוצאה"]
+        if add.waitForExistence(timeout: 5) {
+            add.tap()
+            sleep(2)
+            shot("33-add-expense")
+            app.buttons["ביטול"].tap()
+            sleep(2)
+        }
+        let typed = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "פיצה עם חברים")).firstMatch
+        if typed.waitForExistence(timeout: 5) {
+            typed.tap()
+            sleep(2)
+            shot("34-edit-expense")
+            app.buttons["ביטול"].tap()
+            sleep(2)
+        }
         // Last, because the keyboard stays open over the bar: the payment that
         // arrived without an amount opens a field for it.
         let missing = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "המאפייה")).firstMatch
@@ -168,6 +198,34 @@ final class ScreenshotTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         sleep(1)
         shot("21-settings-new-budget")
+    }
+
+    /// The settings open over the screens from the ⋯ at their top.
+    private func openSettings() {
+        let button = app.buttons["הגדרות"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "The settings button is missing")
+        button.tap()
+        sleep(2)
+    }
+
+    private func closeSettings() {
+        let button = app.buttons["סגירה"]
+        if button.waitForExistence(timeout: 5) { button.tap() }
+        sleep(2)
+    }
+
+    /// A card on the week screen that opens charts, and back.
+    private func chart(_ identifier: String, _ name: String) {
+        let card = app.buttons[identifier].firstMatch
+        guard card.waitForExistence(timeout: 5) else { return XCTFail("\(identifier) is missing from the week screen") }
+        card.tap()
+        sleep(3)
+        shot(name)
+        app.swipeUp()
+        sleep(1)
+        shot(name + "-scrolled")
+        app.navigationBars.buttons.firstMatch.tap()
+        sleep(2)
     }
 
     private func waitForWeek() {

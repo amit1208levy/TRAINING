@@ -1,7 +1,8 @@
 import SwiftUI
 import TrainingCore
 
-/// What was spent this week, and the payments that came from Apple Pay.
+/// What is left to spend and what was spent this week, and the payments: those
+/// that came from Apple Pay and those typed in by hand.
 struct ExpensesView: View {
     let summary: WeekSummary
     let weeks: WeekCalendar
@@ -10,7 +11,9 @@ struct ExpensesView: View {
     let isConnected: Bool
 
     @Environment(Store.self) private var store
-    /// The payment whose amount is being typed.
+    /// The payment typed in by hand that is open in its own window, or a new one.
+    @State private var typed: TypedExpense?
+    /// The Apple Pay payment whose amount is being typed.
     @State private var editing: Expense.ID?
     @State private var draft = ""
     @FocusState private var isTyping: Bool
@@ -30,22 +33,35 @@ struct ExpensesView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
         }
+        .sheet(item: $typed) { item in
+            AddExpenseView(editing: item.expense, weeks: weeks)
+        }
     }
 
     private var screen: some View {
-        Page(picture: .light) { _ in
+        let isOver = summary.balance < 0
+        return Page(picture: .light) { _ in
             VStack(alignment: .leading, spacing: 24) {
                 ScreenHeader(
                     state: StatePill(isApplePayConnected: isConnected),
                     side: weeks.range(from: summary.weekStart, to: summary.lastDay),
-                    title: "הוצאת השבוע", amount: summary.spent
+                    title: isOver ? "הוצאת יותר מהתקציב" : "נשאר לך להוציא",
+                    amount: summary.balance, color: isOver ? Palette.rose : Palette.bright,
+                    detail: summary.spentNote
                 )
                 chart
                     .rise(0.2)
             }
             TitledSection("תשלומים") {
+                Button {
+                    typed = TypedExpense(expense: nil)
+                } label: {
+                    OutlineLabel("הוספת הוצאה")
+                }
+                .buttonStyle(Pressable())
+                .accessibilityHint("ביט, מזומן או תשלום אחר שלא נרשם לבד")
                 payments
-                Note("תשלומי Apple Pay בהצמדה נרשמים כאן לבד. קניות באינטרנט, מזומן וביט לא נספרים. כדי לתקן סכום לוחצים על התשלום.")
+                Note("תשלומי Apple Pay בהצמדה נרשמים כאן לבד. ביט, מזומן ותשלומים אחרים מוסיפים בכפתור. כדי לתקן תשלום לוחצים עליו.")
             }
             .rise(0.28)
         }
@@ -58,7 +74,6 @@ struct ExpensesView: View {
     private var chart: some View {
         // Small amounts stay small, rather than filling the bar.
         let highest = max(2000, summary.spentByDay.map(\.spent).max() ?? 0)
-        let isOver = summary.balance < 0
         return VStack(spacing: 0) {
             HStack(alignment: .bottom, spacing: 8) {
                 ForEach(Array(summary.spentByDay.enumerated()), id: \.element.id) { order, day in
@@ -71,13 +86,13 @@ struct ExpensesView: View {
             RowDivider()
                 .padding(.vertical, 16)
             HStack(spacing: 16) {
-                Text(isOver ? "הוצאת יותר מהתקציב" : "נשאר לך להוציא")
+                Text("הוצאת השבוע")
                     .foregroundStyle(Palette.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text(shekels(summary.balance))
+                Text(shekels(summary.spent))
                     .fontWeight(.semibold)
                     .monospacedDigit()
-                    .foregroundStyle(isOver ? Palette.rose : Palette.ink)
+                    .foregroundStyle(Palette.ink)
             }
             .font(.callout)
             .accessibilityElement(children: .combine)
@@ -105,12 +120,15 @@ struct ExpensesView: View {
             }
             .padding(24)
             .card()
-        } else if summary.expenses.isEmpty {
-            Text("עוד אין תשלומים השבוע.")
-                .font(.callout)
-                .foregroundStyle(Palette.muted)
-                .padding(24)
-                .card()
+        }
+        if summary.expenses.isEmpty {
+            if isConnected {
+                Text("עוד אין תשלומים השבוע.")
+                    .font(.callout)
+                    .foregroundStyle(Palette.muted)
+                    .padding(24)
+                    .card()
+            }
         } else {
             VStack(spacing: 0) {
                 ForEach(summary.expenses) { expense in
@@ -128,12 +146,17 @@ struct ExpensesView: View {
 
     private func row(_ expense: Expense) -> some View {
         Button {
+            if expense.isManual {
+                editing = nil
+                typed = TypedExpense(expense: expense)
+                return
+            }
             draft = expense.amount.map(editableShekels) ?? ""
             withAnimation(.snappy) { editing = editing == expense.id ? nil : expense.id }
         } label: {
             HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(expense.merchant.isEmpty ? "תשלום" : expense.merchant)
+                    Text(expense.merchant.isEmpty ? (expense.method?.title ?? "תשלום") : expense.merchant)
                         .font(.callout.weight(.medium))
                         .foregroundStyle(Palette.ink)
                     Text(details(of: expense))
@@ -157,12 +180,13 @@ struct ExpensesView: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityHint("הוספה או תיקון של הסכום")
+        .accessibilityHint(Text(expense.isManual ? "תיקון או מחיקה של ההוצאה" : "הוספה או תיקון של הסכום"))
     }
 
     private func details(of expense: Expense) -> String {
         let isOlder = expense.paidAt < summary.weekStart
         let day = isOlder ? weeks.fullDay(expense.paidAt) : weeks.weekday(expense.paidAt)
+        if let method = expense.method { return "\(day), \(method.title)" }
         guard let amount = expense.amount else {
             return "\(day), " + (expense.unreadAmount.map { "התקבל \($0)" } ?? "בלי סכום")
         }
@@ -195,7 +219,7 @@ struct ExpensesView: View {
                     .accessibilityLabel("סכום בשקלים")
                     .onAppear { isTyping = true }
                 Button {
-                    if let amount, store.change({ $0.setAmount(amount, forExpense: expense.id) }) {
+                    if let amount, store.changePayments({ $0.setAmount(amount, forExpense: expense.id) }) {
                         withAnimation(.snappy) { editing = nil }
                     }
                 } label: {
@@ -218,6 +242,13 @@ struct ExpensesView: View {
         .padding(.bottom, 16)
         .transition(.opacity)
     }
+}
+
+/// A payment typed in by hand, opened in its own window: nil for a new one.
+private struct TypedExpense: Identifiable {
+    let expense: Expense?
+    var id: UUID { expense?.id ?? Self.new }
+    private static let new = UUID()
 }
 
 /// A day's spending as a bar that grows from the bottom.

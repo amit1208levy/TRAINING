@@ -52,6 +52,12 @@ extension WeekCalendar {
     /// "דצמבר"
     func month(_ date: Date) -> String { date.formatted(style.month(.wide)) }
 
+    /// "דצמ׳", under the bars of a chart.
+    func shortMonth(_ date: Date) -> String { date.formatted(style.month(.abbreviated)) }
+
+    /// "20.12", under the bars of a chart.
+    func shortDay(_ date: Date) -> String { date.formatted(style.day(.defaultDigits).month(.defaultDigits)) }
+
     /// "20:10"
     func time(_ date: Date) -> String { date.formatted(style.hour().minute()) }
 
