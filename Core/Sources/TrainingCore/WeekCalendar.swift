@@ -28,6 +28,9 @@ public struct WeekCalendar: Codable, Equatable, Sendable {
 
     public func nextWeekStart(after date: Date) -> Date { day(7, after: weekStart(of: date)) }
 
+    /// The start of the week before the one `date` is in.
+    func weekStart(before date: Date) -> Date { weekStart(of: day(-7, after: weekStart(of: date))) }
+
     /// The seven midnights of a week.
     func days(ofWeekStarting start: Date) -> [Date] { (0..<7).map { day($0, after: start) } }
 

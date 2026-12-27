@@ -199,7 +199,7 @@ public struct Ledger: Codable, Equatable, Sendable {
 
     /// Goes through the week in the order the workouts were done, not uploaded,
     /// so the order of uploads can't change what the week is worth.
-    private static func counted(_ entries: [Entry], goals: Goals) -> [CountedWorkout] {
+    static func counted(_ entries: [Entry], goals: Goals) -> [CountedWorkout] {
         var done: [WorkoutKind: Int] = [:]
         return entries.sorted { $0.workout.startedAt < $1.workout.startedAt }.map { entry in
             let kind = entry.workout.kind
@@ -214,7 +214,7 @@ public struct Ledger: Codable, Equatable, Sendable {
     }
 
     /// With no goals at all there is nothing to go beyond, so no bonus.
-    private static func goalsAreMet(_ goals: Goals, done: [WorkoutKind: Int]) -> Bool {
+    static func goalsAreMet(_ goals: Goals, done: [WorkoutKind: Int]) -> Bool {
         WorkoutKind.allCases.contains { goals[$0] > 0 } && WorkoutKind.allCases.allSatisfy { done[$0, default: 0] >= goals[$0] }
     }
 
