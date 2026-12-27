@@ -105,9 +105,10 @@ final class ScreenshotTests: XCTestCase {
             guard button.waitForExistence(timeout: 5) else { return XCTFail("\(label) is missing from the budget screen") }
             button.tap()
             sleep(1)
+            // The screen is longer now, and its end is behind the bar.
+            app.swipeUp()
+            sleep(1)
         }
-        app.swipeUp()
-        sleep(1)
         shot("20-budget-own-amounts")
         app.navigationBars.buttons.firstMatch.tap()
         sleep(1)
