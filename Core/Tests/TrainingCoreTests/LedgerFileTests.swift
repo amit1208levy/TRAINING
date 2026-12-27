@@ -24,7 +24,7 @@ final class LedgerFileTests: XCTestCase {
         var ledger = try sample()
         try file.save(ledger)
         XCTAssertEqual(try file.load(), ledger)
-        ledger.setPay(PayRules(run: .fixed(100), strength: 100))
+        ledger.setPlan(BudgetPlan(amount: 120_000, period: .month), now: Date(timeIntervalSinceReferenceDate: 820_100_000))
         try file.save(ledger)
         XCTAssertEqual(try file.load(), ledger, "a second save replaces the first")
     }
@@ -46,8 +46,10 @@ final class LedgerFileTests: XCTestCase {
         let summary = ledger.summary(now: Date(timeIntervalSinceReferenceDate: 819_700_000))
         XCTAssertEqual([summary.earned, summary.spent, summary.balance], [5000, 1290, 3710])
         XCTAssertEqual(ledger.expenses.map(\.typedAmount), [nil, nil])
+        XCTAssertEqual(ledger.plan, BudgetPlan(goals: Goals(run: 3, strength: 1), pay: PayRules(run: .perKilometer(500), strength: 4000)))
 
         ledger.setAmount(1800, forExpense: ledger.expenses[1].id)
+        ledger.setPlan(BudgetPlan(), now: Date(timeIntervalSinceReferenceDate: 819_700_000))
         try file.save(ledger)
         XCTAssertEqual(try file.load(), ledger)
     }

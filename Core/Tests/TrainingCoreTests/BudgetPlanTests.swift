@@ -298,7 +298,7 @@ final class BudgetPlanTests: XCTestCase {
         let weeks = WeekCalendar(firstWeekday: 1, timeZone: TimeZone(identifier: "Asia/Jerusalem")!)
         let sunday = weeks.calendar.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 9))!
         for p in [plan(), plan(byDistance: true), plan(10_000), plan(120_000, .month, run: 3, strength: 2, byDistance: true, kilometers: 8)] {
-            var ledger = Ledger(weeks: weeks, goals: p.goals, pay: p.pay)
+            var ledger = Ledger(weeks: weeks, plan: p)
             for i in 0..<p.goals.run {
                 let start = sunday.addingTimeInterval(Double(i) * 3600)
                 try ledger.add(Workout(kind: .run, startedAt: start, distanceMeters: p.runKilometers * 1000), now: start)
