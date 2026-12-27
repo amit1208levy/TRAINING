@@ -74,27 +74,31 @@ struct BudgetSections: View {
         if plan.isByDistance {
             let length = plan.runKilometers
             Stepper(value: Binding { length } set: { plan.setRunKilometers($0) }, in: BudgetPlan.allowedRunKilometers) {
-                row("אורך ריצה רגילה", "\(length) ק״מ")
+                row("אורך ריצה רגילה") { Text(verbatim: "\(length) ק״מ").foregroundStyle(.secondary) }
             }
-            row("ריצה של \(length) ק״מ", shekels(plan.run))
+            row("ריצה של \(length) ק״מ", plan.run)
             // Half a shekel for a kilometer at a time.
-            Stepper(value: run, in: plan.runRange, step: 50 * length) { row("קילומטר", shekels(plan.kilometer)) }
+            Stepper(value: run, in: plan.runRange, step: 50 * length) { row("קילומטר", plan.kilometer) }
                 .disabled(!plan.canAdjust)
         } else {
-            Stepper(value: run, in: plan.runRange, step: 500) { row("ריצה", shekels(plan.run)) }
+            Stepper(value: run, in: plan.runRange, step: 500) { row("ריצה", plan.run) }
                 .disabled(!plan.canAdjust)
         }
         Stepper(value: Binding { plan.strength } set: { plan.setStrength($0) }, in: plan.strengthRange, step: 500) {
-            row("אימון כוח", shekels(plan.strength))
+            row("אימון כוח", plan.strength)
         }
         .disabled(!plan.canAdjust)
     }
 
-    private func row(_ title: String, _ value: String) -> some View {
+    private func row(_ title: String, _ amount: Agorot) -> some View {
+        row(title) { Text(shekels(amount)).fontWeight(.semibold) }
+    }
+
+    private func row(_ title: String, @ViewBuilder value: () -> some View) -> some View {
         HStack {
             Text(title)
             Spacer()
-            Text(value).foregroundStyle(.secondary)
+            value()
         }
     }
 }
