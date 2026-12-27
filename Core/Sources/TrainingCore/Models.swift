@@ -70,6 +70,9 @@ public enum OverspendPolicy: String, Codable, CaseIterable, Sendable {
 /// An Apple Pay payment. `amount` is nil when the payment arrived without a
 /// usable amount; it does not count until someone fills it in.
 public struct Expense: Codable, Equatable, Identifiable, Sendable {
+    /// Whether a typed amount was missing before, or replaced the one that arrived.
+    public enum TypedAmount: String, Codable, Sendable { case added, corrected }
+
     public static let maxAmount: Agorot = 10_000_000
     public static let maxTextLength = 80
 
@@ -79,6 +82,8 @@ public struct Expense: Codable, Equatable, Identifiable, Sendable {
     public internal(set) var amount: Agorot?
     /// What arrived in place of a usable amount, such as "US$5.00".
     public let unreadAmount: String?
+    /// Nil while the amount is the one that arrived with the payment.
+    public internal(set) var typedAmount: TypedAmount?
 
     public init(id: UUID = UUID(), paidAt: Date, merchant: String, amount: Agorot?) {
         self.init(id: id, paidAt: paidAt, merchant: merchant, amount: amount, unreadAmount: nil)

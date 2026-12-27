@@ -18,6 +18,9 @@ final class ScreenshotTests: XCTestCase {
         let start = app.buttons["התחלה"]
         XCTAssertTrue(start.waitForExistence(timeout: 20), "The setup screen did not appear")
         shot("01-setup")
+        app.swipeUp()
+        sleep(1)
+        shot("09-setup-scrolled")
         start.tap()
 
         tab("השבוע")
@@ -69,6 +72,7 @@ final class ScreenshotTests: XCTestCase {
         tab("הגדרות")
         sleep(1)
         shot("14-settings-data")
+        budget()
 
         tab("הוצאות")
         sleep(2)
@@ -84,6 +88,31 @@ final class ScreenshotTests: XCTestCase {
             sleep(2)
             shot("17-expenses-data-amount")
         }
+    }
+
+    /// From the settings to the budget screen, dividing the budget in another way, and back.
+    private func budget() {
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "לשבוע")).firstMatch
+        guard card.waitForExistence(timeout: 5) else { return XCTFail("The budget is missing from the settings") }
+        card.tap()
+        sleep(2)
+        shot("18-budget")
+        app.swipeUp()
+        sleep(1)
+        shot("19-budget-suggestions")
+        for label in ["ריצה", "סכום אחר"] {
+            let button = app.buttons[label]
+            guard button.waitForExistence(timeout: 5) else { return XCTFail("\(label) is missing from the budget screen") }
+            button.tap()
+            sleep(1)
+            // The screen is longer now, and its end is behind the bar.
+            app.swipeUp()
+            sleep(1)
+        }
+        shot("20-budget-own-amounts")
+        app.navigationBars.buttons.firstMatch.tap()
+        sleep(1)
+        shot("21-settings-new-budget")
     }
 
     private func tab(_ title: String) {

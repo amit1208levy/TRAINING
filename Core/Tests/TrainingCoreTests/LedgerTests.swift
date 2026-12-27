@@ -119,14 +119,6 @@ final class LedgerTests: XCTestCase {
         XCTAssertEqual(try l.add(run(at(21), 5001), now: at(21, 13)), 3751, "5.001 km × 5 ₪ × 1.5 = 37.5075 ₪")
     }
 
-    func testPayChangeKeepsPastWorkouts() throws {
-        var l = ledger()
-        try l.add(run(at(20)), now: at(20, 13))
-        l.setPay(PayRules(run: .fixed(10_000), strength: 4000))
-        XCTAssertEqual(l.summary(now: at(20, 14)).earned, 4000)
-        XCTAssertEqual(try l.add(run(at(21)), now: at(21, 13)), 10_000)
-    }
-
     func testValuesAreClamped() {
         XCTAssertEqual(Goals(run: -3, strength: 99), Goals(run: 0, strength: 14))
         XCTAssertEqual(PayRules(run: .fixed(-1), strength: .max), PayRules(run: .fixed(0), strength: 100_000))
@@ -162,13 +154,50 @@ final class LedgerTests: XCTestCase {
         try l.add(run(at(20)), now: at(20, 13))
         l.setGoals(Goals(run: 1, strength: 0), now: at(21))
         XCTAssertEqual(try l.add(run(at(22)), now: at(22, 13)), 4000, "lowering the goal midweek gives no bonus")
-        XCTAssertEqual(l.chosenGoals, Goals(run: 1, strength: 0))
+        XCTAssertEqual(l.plan.goals, Goals(run: 1, strength: 0))
         XCTAssertEqual(l.goals(at: at(26, 23, 59)).run, 2)
         XCTAssertEqual(l.goals(at: at(27, 0, 0)).run, 1)
         l.setGoals(Goals(run: 5, strength: 1), now: at(23))
         XCTAssertEqual(l.goals(at: at(27)), Goals(run: 5, strength: 1), "the last change before the week starts wins")
         l.setGoals(Goals(run: 2, strength: 0), now: at(24))
         XCTAssertEqual(l.goalChanges.count, 1, "changing back leaves nothing pending")
+    }
+
+    // MARK: Budget
+
+    func testBudgetStartsNextWeek() throws {
+        let hundredEach = BudgetPlan(amount: 30_000, goals: Goals(run: 2, strength: 1), isByDistance: false)
+        let twoHundredEach = BudgetPlan(amount: 40_000, goals: Goals(run: 1, strength: 1), isByDistance: false)
+        var l = Ledger(weeks: weeks, plan: hundredEach)
+        XCTAssertEqual(try l.add(run(at(20)), now: at(20, 13)), 10_000, "the first budget starts right away")
+        XCTAssertFalse(l.changesNextWeek(now: at(20, 14)))
+
+        l.setPlan(BudgetPlan(amount: 90_000), now: at(21))
+        l.setPlan(twoHundredEach, now: at(22))
+        XCTAssertEqual(l.plan, twoHundredEach)
+        XCTAssertTrue(l.changesNextWeek(now: at(22)))
+        XCTAssertEqual(try l.add(gym(at(23)), now: at(23, 13)), 10_000)
+        XCTAssertEqual(try l.add(run(at(26, 22)), now: at(26, 23, 59)), 10_000, "the whole week goes by the budget it started with")
+        XCTAssertEqual(l.goals(at: at(26, 23, 59)), hundredEach.goals)
+
+        XCTAssertEqual(try l.add(run(at(27, 7)), now: at(27, 8)), 20_000, "the last one chosen before the week started")
+        XCTAssertEqual(l.goals(at: at(27)), twoHundredEach.goals)
+        XCTAssertFalse(l.changesNextWeek(now: at(27)))
+
+        l.setPlan(hundredEach, now: at(28))
+        XCTAssertEqual(l.summary(now: at(28)).earned, 20_000, "workouts that were added keep their amounts")
+        XCTAssertEqual(l.pay(at: at(28)), twoHundredEach.pay)
+        XCTAssertEqual(l.pay(at: at(3, month: 1, year: 2027)), hundredEach.pay)
+        l.setPlan(twoHundredEach, now: at(29))
+        XCTAssertFalse(l.changesNextWeek(now: at(29)), "changing back leaves nothing waiting")
+    }
+
+    func testFirstBudgetAfterAmountsOneByOne() throws {
+        var l = ledger(pay: byDistance)
+        XCTAssertEqual(l.plan, BudgetPlan(goals: Goals(run: 2, strength: 1), pay: byDistance))
+        l.setPlan(BudgetPlan(), now: at(21))
+        XCTAssertEqual(try l.add(run(at(22)), now: at(22, 13)), 2500)
+        XCTAssertEqual(try l.add(run(at(27)), now: at(27, 13)), 10_000, "20 ₪ for a kilometer")
     }
 
     // MARK: Expenses
@@ -186,6 +215,21 @@ final class LedgerTests: XCTestCase {
         XCTAssertTrue(l.setAmount(0, forExpense: kiosk.id), "the payment did not go through")
         XCTAssertEqual(l.summary(now: at(25)).balance, 0)
         XCTAssertEqual(l.summary(now: at(25)).expenses.first?.amount, 0, "corrected, so it no longer waits")
+    }
+
+    func testTypedAmountIsMarked() {
+        var l = ledger()
+        let missing = pay(nil, at(24)), wrong = pay(500, at(24)), untouched = pay(700, at(24))
+        for expense in [missing, wrong, untouched] { l.add(expense) }
+        l.setAmount(-1, forExpense: wrong.id)
+        l.setAmount(500, forExpense: wrong.id)
+        XCTAssertEqual(l.expenses.map(\.typedAmount), [nil, nil, nil], "nothing changed yet")
+
+        for amount in [900, 0, 1200] {
+            l.setAmount(amount, forExpense: missing.id)
+            l.setAmount(amount, forExpense: wrong.id)
+            XCTAssertEqual(l.expenses.map(\.typedAmount), [.added, .corrected, nil])
+        }
     }
 
     func testPaymentFromShortcuts() {

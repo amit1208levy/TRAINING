@@ -301,8 +301,7 @@ struct MainButton: View {
     }
 }
 
-/// A value with − and + beside it, as one row of a card. VoiceOver reads the
-/// value and changes it with a swipe up or down, like a system stepper.
+/// A value with − and + beside it, as one row of a card.
 struct StepperRow: View {
     struct Step {
         let label: String
@@ -319,6 +318,33 @@ struct StepperRow: View {
     let less: Step
     let more: Step
 
+    var body: some View {
+        Stepping(title: title, value: value, fill: fill, less: less, more: more) {
+            if let kind { KindIcon(kind: kind) }
+            Text(title)
+                .font(.callout.weight(.medium))
+                .foregroundStyle(Palette.ink)
+            Spacer(minLength: 4)
+            Text(value)
+                .font(isMoney ? .subheadline.weight(.semibold) : .subheadline)
+                .monospacedDigit()
+                .foregroundStyle(isMoney ? Palette.gold : Palette.muted)
+                .contentTransition(.numericText())
+                .animation(.snappy, value: value)
+        }
+    }
+}
+
+/// − and + beside whatever shows the value. VoiceOver reads the value and
+/// changes it with a swipe up or down, like a system stepper.
+struct Stepping<Content: View>: View {
+    let title: String
+    let value: String
+    var fill = Palette.raised
+    let less: StepperRow.Step
+    let more: StepperRow.Step
+    @ViewBuilder let content: Content
+
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -326,29 +352,17 @@ struct StepperRow: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(spacing: 10))
         layout {
-            HStack(spacing: 10) {
-                if let kind { KindIcon(kind: kind) }
-                Text(title)
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(Palette.ink)
-                Spacer(minLength: 4)
-                Text(value)
-                    .font(isMoney ? .subheadline.weight(.semibold) : .subheadline)
-                    .monospacedDigit()
-                    .foregroundStyle(isMoney ? Palette.gold : Palette.muted)
-                    .contentTransition(.numericText())
-                    .animation(.snappy, value: value)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(title)
-            .accessibilityValue(value)
-            .accessibilityAdjustableAction { direction in
-                switch direction {
-                case .increment: if more.isPossible { more.action() }
-                case .decrement: if less.isPossible { less.action() }
-                @unknown default: break
+            HStack(spacing: 10) { content }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(title)
+                .accessibilityValue(value)
+                .accessibilityAdjustableAction { direction in
+                    switch direction {
+                    case .increment: if more.isPossible { more.action() }
+                    case .decrement: if less.isPossible { less.action() }
+                    @unknown default: break
+                    }
                 }
-            }
             buttons
         }
         .padding(.vertical, 6)
@@ -367,9 +381,11 @@ struct StepperRow: View {
         }
         .background(fill, in: .capsule)
         .overlay { Capsule().strokeBorder(Palette.line, lineWidth: 1) }
+        // Holding a button keeps going.
+        .buttonRepeatBehavior(.enabled)
     }
 
-    private func button(_ icon: String, _ step: Step) -> some View {
+    private func button(_ icon: String, _ step: StepperRow.Step) -> some View {
         Button(action: step.action) {
             Image(systemName: icon)
                 .font(.system(size: 15, weight: .semibold))
@@ -383,29 +399,30 @@ struct StepperRow: View {
     }
 }
 
-/// "סכום קבוע | לפי מרחק", with a gold pill that slides to the one chosen.
-struct RunPayPicker: View {
-    @Binding var isByDistance: Bool
+/// A few options side by side, with a gold pill that slides to the one chosen.
+struct PillPicker<Value: Hashable>: View {
+    let label: LocalizedStringKey
+    @Binding var selection: Value
+    let options: [(title: LocalizedStringKey, value: Value)]
 
     @Namespace private var pill
 
     var body: some View {
         HStack(spacing: 0) {
-            option("סכום קבוע", byDistance: false)
-            option("לפי מרחק", byDistance: true)
+            ForEach(options.indices, id: \.self) { option(options[$0].title, options[$0].value) }
         }
         .padding(3)
         .background(Palette.track, in: .capsule)
         .overlay { Capsule().strokeBorder(Palette.ink.opacity(0.06), lineWidth: 1) }
-        .sensoryFeedback(.selection, trigger: isByDistance)
+        .sensoryFeedback(.selection, trigger: selection)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("איך מחשבים את הסכום לריצה")
+        .accessibilityLabel(label)
     }
 
-    private func option(_ title: LocalizedStringKey, byDistance: Bool) -> some View {
-        let isOn = isByDistance == byDistance
+    private func option(_ title: LocalizedStringKey, _ value: Value) -> some View {
+        let isOn = selection == value
         return Button {
-            withAnimation(.spring(response: 0.45, dampingFraction: 0.72)) { isByDistance = byDistance }
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.72)) { selection = value }
         } label: {
             Text(title)
                 .font(.subheadline.weight(.semibold))
@@ -424,6 +441,59 @@ struct RunPayPicker: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// One of the options in a card, with a gold check mark on the one chosen.
+struct ChoiceRow<Details: View>: View {
+    let title: String
+    let isOn: Bool
+    let choose: () -> Void
+    @ViewBuilder let details: Details
+
+    var body: some View {
+        Button {
+            withAnimation(.snappy) { choose() }
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(title)
+                        .font(.callout.weight(isOn ? .semibold : .regular))
+                        .foregroundStyle(Palette.ink)
+                    details
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                ZStack {
+                    if isOn {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 12, weight: .heavy))
+                            .foregroundStyle(Palette.goldInk)
+                            .frame(width: 26, height: 26)
+                            .background(Palette.goldFill, in: .circle)
+                            .transition(.scale.combined(with: .opacity))
+                    } else {
+                        Circle()
+                            .strokeBorder(Palette.ink.opacity(0.24), lineWidth: 1.5)
+                            .frame(width: 26, height: 26)
+                    }
+                }
+                .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(minHeight: 54)
+            .background(isOn ? Palette.gold.opacity(0.1) : Color.clear)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: isOn) { _, isOn in isOn }
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+extension ChoiceRow where Details == EmptyView {
+    init(title: String, isOn: Bool, choose: @escaping () -> Void) {
+        self.init(title: title, isOn: isOn, choose: choose) { EmptyView() }
     }
 }
 

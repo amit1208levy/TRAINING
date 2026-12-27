@@ -1,11 +1,10 @@
 import SwiftUI
 import TrainingCore
 
-/// Shown once: the goals and amounts to start with.
+/// Shown once: the budget and the goals to start with.
 struct SetupView: View {
     @Environment(Store.self) private var store
-    @State private var goals = Goals(run: 2, strength: 1)
-    @State private var pay = PayRules(run: .perKilometer(500), strength: 4000)
+    @State private var plan = BudgetPlan()
 
     var body: some View {
         ScrollView {
@@ -13,26 +12,22 @@ struct SetupView: View {
                 Coin()
                     .frame(maxWidth: .infinity)
                     .padding(.bottom, 18)
-                Text("קובעים יעדים")
+                Text("קובעים תקציב")
                     .font(.serif(34, relativeTo: .largeTitle))
                     .foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
                     .rise(0.1)
                     .padding(.bottom, 8)
-                Text("כל אימון מוסיף כסף לתקציב שלך, וכל תשלום ב-Apple Pay מוריד ממנו. אחרי ששני היעדים הושלמו, אימון נוסף מזכה \(Text("פי 1.5").fontWeight(.semibold).foregroundStyle(Palette.gold)).")
+                Text("את התקציב מרוויחים באימונים: כל אימון מוסיף ליתרה, וכל תשלום ב-Apple Pay מוריד ממנה. אחרי ששני היעדים הושלמו, אימון נוסף מזכה \(Text("פי 1.5").fontWeight(.semibold).foregroundStyle(Palette.gold)).")
                     .font(.subheadline)
                     .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .rise(0.16)
                     .padding(.bottom, 20)
-                TitledSection("יעד שבועי") { GoalRows(goals: $goals) }
-                    .rise(0.22)
-                    .padding(.bottom, 18)
-                TitledSection("כמה שווה אימון") { PayRows(pay: $pay) }
-                    .rise(0.28)
+                BudgetSections(plan: $plan, delay: 0.22)
                     .padding(.bottom, 10)
                 Note("את הכול אפשר לשנות אחר כך בהגדרות.")
-                    .rise(0.32)
+                    .rise(0.4)
             }
             .padding(.horizontal, 20)
             .padding(.top, 24)
@@ -41,7 +36,7 @@ struct SetupView: View {
         .scrollIndicators(.hidden)
         .background(Palette.page)
         .bottomButton {
-            MainButton("התחלה", icon: "chevron.forward") { store.start(goals: goals, pay: pay) }
+            MainButton("התחלה", icon: "chevron.forward") { store.start(plan: plan) }
                 .rise(0.36)
         }
     }

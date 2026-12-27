@@ -67,21 +67,30 @@ public struct Ledger: Codable, Equatable, Sendable {
 
     struct GoalChange: Codable, Equatable, Sendable { let from: Date; let goals: Goals }
     struct PolicyChange: Codable, Equatable, Sendable { let from: Date; let policy: OverspendPolicy }
+    struct PlanChange: Codable, Equatable, Sendable { let from: Date; let plan: BudgetPlan }
 
     public static let maxDistanceMeters = 300_000
 
     public let weeks: WeekCalendar
-    public private(set) var pay: PayRules
+    /// What workouts are worth until the chosen budget starts.
+    private(set) var pay: PayRules
     public private(set) var entries: [Entry] = []
     public private(set) var expenses: [Expense] = []
     private(set) var goalChanges: [GoalChange]
     private(set) var policyChanges: [PolicyChange]
+    /// The budget as last chosen. Files from before there were budgets don't have it.
+    private(set) var planChange: PlanChange?
 
     public init(weeks: WeekCalendar = WeekCalendar(), goals: Goals, pay: PayRules, policy: OverspendPolicy = .goNegative) {
         self.weeks = weeks
         self.pay = pay
         goalChanges = [GoalChange(from: .distantPast, goals: goals)]
         policyChanges = [PolicyChange(from: .distantPast, policy: policy)]
+    }
+
+    public init(weeks: WeekCalendar = WeekCalendar(), plan: BudgetPlan, policy: OverspendPolicy = .goNegative) {
+        self.init(weeks: weeks, goals: plan.goals, pay: plan.pay, policy: policy)
+        planChange = PlanChange(from: .distantPast, plan: plan)
     }
 
     // MARK: Settings
@@ -91,18 +100,37 @@ public struct Ledger: Codable, Equatable, Sendable {
         return goalChanges.last { $0.from <= week }?.goals ?? goalChanges[0].goals
     }
 
-    /// The goals as last chosen. They may be waiting for next week to start.
-    public var chosenGoals: Goals { goalChanges[goalChanges.count - 1].goals }
+    /// What workouts uploaded at `date` are worth.
+    public func pay(at date: Date) -> PayRules {
+        guard let planChange, planChange.from <= date else { return pay }
+        return planChange.plan.pay
+    }
+
+    /// The budget as last chosen. It may be waiting for next week to start. Before a budget
+    /// was chosen, it is the one that fits the goals and the amounts.
+    public var plan: BudgetPlan {
+        planChange?.plan ?? BudgetPlan(goals: goalChanges[goalChanges.count - 1].goals, pay: pay)
+    }
+
+    /// Takes effect next week, goals and amounts together, so a whole week goes by one budget.
+    public mutating func setPlan(_ plan: BudgetPlan, now: Date) {
+        pay = pay(at: now)
+        planChange = PlanChange(from: weeks.nextWeekStart(after: now), plan: plan)
+        setGoals(plan.goals, now: now)
+    }
+
+    /// Whether a budget waits to start, and next week will have other goals or amounts than this one.
+    public func changesNextWeek(now: Date) -> Bool {
+        let next = weeks.nextWeekStart(after: now)
+        return goals(at: next) != goals(at: now) || pay(at: next) != pay(at: now)
+    }
 
     /// Takes effect next week, so a goal can't be lowered midweek to reach the bonus.
-    public mutating func setGoals(_ goals: Goals, now: Date) {
+    mutating func setGoals(_ goals: Goals, now: Date) {
         let from = weeks.nextWeekStart(after: now)
         goalChanges.removeAll { $0.from >= from }
         if goalChanges.last?.goals != goals { goalChanges.append(GoalChange(from: from, goals: goals)) }
     }
-
-    /// Applies to workouts uploaded from now on.
-    public mutating func setPay(_ pay: PayRules) { self.pay = pay }
 
     public func policy(at date: Date) -> OverspendPolicy {
         policyChanges.last { $0.from <= date }?.policy ?? policyChanges[0].policy
@@ -127,7 +155,7 @@ public struct Ledger: Codable, Equatable, Sendable {
         if workout.kind == .run {
             if let distance = workout.distanceMeters {
                 if !(1...Self.maxDistanceMeters).contains(distance) { return .invalidDistance }
-            } else if case .perKilometer = pay.run {
+            } else if case .perKilometer = pay(at: now).run {
                 return .missingDistance
             }
         }
@@ -139,14 +167,14 @@ public struct Ledger: Codable, Equatable, Sendable {
     public mutating func add(_ workout: Workout, now: Date) throws -> Agorot {
         if let rejection = rejection(for: workout, now: now) { throw rejection }
         let before = earned(inWeekOf: now)
-        entries.append(Entry(workout: workout, uploadedAt: now, pay: pay))
+        entries.append(Entry(workout: workout, uploadedAt: now, pay: pay(at: now)))
         return earned(inWeekOf: now) - before
     }
 
     public func preview(_ workout: Workout, now: Date) throws -> WorkoutPreview {
         var copy = self
         let amount = try copy.add(workout, now: now)
-        let usual = Self.amount(Entry(workout: workout, uploadedAt: now, pay: pay), bonus: false)
+        let usual = Self.amount(Entry(workout: workout, uploadedAt: now, pay: pay(at: now)), bonus: false)
         return WorkoutPreview(
             amount: amount,
             completesGoals: copy.summary(now: now).bonusIsOn && !summary(now: now).bonusIsOn,
@@ -163,6 +191,9 @@ public struct Ledger: Codable, Equatable, Sendable {
     @discardableResult
     public mutating func setAmount(_ amount: Agorot, forExpense id: UUID) -> Bool {
         guard (0...Expense.maxAmount).contains(amount), let index = expenses.firstIndex(where: { $0.id == id }) else { return false }
+        if expenses[index].typedAmount == nil, expenses[index].amount != amount {
+            expenses[index].typedAmount = expenses[index].amount == nil ? .added : .corrected
+        }
         expenses[index].amount = amount
         return true
     }

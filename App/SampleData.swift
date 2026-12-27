@@ -20,7 +20,7 @@ enum SampleData {
         let weeks = WeekCalendar()
         let calendar = weeks.calendar
         let thisWeek = weeks.weekStart(of: now)
-        var ledger = Ledger(weeks: weeks, goals: Goals(run: 2, strength: 1), pay: PayRules(run: .perKilometer(500), strength: 4000))
+        var ledger = Ledger(weeks: weeks, plan: BudgetPlan())
 
         func day(_ day: Int, ofWeek week: Int, at hour: Int, _ minute: Int) -> Date {
             let start = calendar.date(byAdding: .day, value: 7 * week + day, to: thisWeek) ?? thisWeek
