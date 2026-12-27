@@ -258,12 +258,18 @@ struct UploadView: View {
 
     private func start() {
         #if DEBUG
-        if let workout = SampleData.workout(now: .now), let preview = try? ledger.preview(workout, now: .now) {
-            phase = .accepted(workout, preview)
-            return
-        }
+        if let workout = SampleData.workout(now: .now) { return show(workout) }
         #endif
         isPicking = true
+    }
+
+    /// Shows what the workout is worth, or why it does not count.
+    private func show(_ workout: Workout) {
+        do {
+            phase = .accepted(workout, try ledger.preview(workout, now: .now))
+        } catch {
+            phase = .rejected(workout, reason: Self.message(for: error))
+        }
     }
 
     private func pick() {
@@ -300,11 +306,7 @@ struct UploadView: View {
             let shown = Date.now.timeIntervalSince(started)
             if shown < 0.8 { try? await Task.sleep(for: .seconds(0.8 - shown)) }
             guard !Task.isCancelled else { return }
-            do {
-                phase = .accepted(workout, try ledger.preview(workout, now: .now))
-            } catch {
-                phase = .rejected(workout, reason: Self.message(for: error))
-            }
+            show(workout)
         } catch {
             guard !Task.isCancelled else { return }
             phase = .failed(Self.message(for: error))

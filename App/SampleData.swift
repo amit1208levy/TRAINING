@@ -14,11 +14,19 @@ enum SampleData {
     }
 
     /// A run that was just read from a screenshot, when the app was opened with
-    /// -sampleWorkout. The simulator has no screenshots from Strava to choose.
+    /// -sampleWorkout, or one of last week with -sampleOldWorkout. The simulator
+    /// has no screenshots from Strava to choose.
     static func workout(now: Date) -> Workout? {
-        guard ProcessInfo.processInfo.arguments.contains("-sampleWorkout") else { return nil }
-        // An hour ago, but never before this week, where it would not count.
-        let start = max(WeekCalendar().weekStart(of: now), now.addingTimeInterval(-3600))
+        let arguments = ProcessInfo.processInfo.arguments
+        let thisWeek = WeekCalendar().weekStart(of: now)
+        let start: Date
+        if arguments.contains("-sampleWorkout") {
+            start = max(thisWeek, now.addingTimeInterval(-3600))
+        } else if arguments.contains("-sampleOldWorkout") {
+            start = thisWeek.addingTimeInterval(-3600)
+        } else {
+            return nil
+        }
         return Workout(kind: .run, startedAt: start, distanceMeters: 5000)
     }
 

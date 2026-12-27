@@ -124,6 +124,16 @@ final class ScreenshotTests: XCTestCase {
         shot("26-week-goals-met")
     }
 
+    /// A run of last week, which does not count.
+    func testRejectedWorkout() {
+        app.launchArguments += ["-sampleData", "-sampleOldWorkout"]
+        app.launch()
+        waitForWeek()
+        app.buttons["אימון חדש"].tap()
+        sleep(3)
+        shot("29-new-workout-rejected")
+    }
+
     /// The week with the text of the largest size that is not an accessibility size, and of one that is.
     func testLargeText() {
         let arguments = app.launchArguments + ["-sampleData", "-UIPreferredContentSizeCategoryName"]
