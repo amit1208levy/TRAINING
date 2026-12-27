@@ -1,31 +1,35 @@
 import XCTest
 
-/// Walks through every screen of a fresh install and keeps a screenshot of each,
-/// so the current interface can be seen without an iPhone (see docs/ui/README.md).
+/// Walks through every screen and keeps a screenshot of each, so the current
+/// interface can be seen without an iPhone (see docs/ui/README.md).
 /// It only looks: nothing here checks money rules, those live in Core/.
 final class ScreenshotTests: XCTestCase {
     private let app = XCUIApplication()
 
     override func setUp() {
         continueAfterFailure = true
-        app.launchArguments += ["-AppleLanguages", "(he)", "-AppleLocale", "he_IL"]
+        // The light in the pictures follows the clock, so it is set here.
+        app.launchArguments += ["-AppleLanguages", "(he)", "-AppleLocale", "he_IL", "-light", "evening"]
     }
 
+    /// A fresh install, with nothing in it yet.
     func testEveryScreen() {
         app.launch()
 
         // First launch: choosing goals.
         let start = app.buttons["התחלה"]
         XCTAssertTrue(start.waitForExistence(timeout: 20), "The setup screen did not appear")
+        sleep(2)
         shot("01-setup")
         app.swipeUp()
         sleep(1)
         shot("09-setup-scrolled")
         start.tap()
 
-        tab("השבוע")
+        sleep(3)
         shot("02-week")
         app.swipeUp()
+        sleep(1)
         shot("03-week-scrolled")
 
         tab("הוצאות")
@@ -34,9 +38,16 @@ final class ScreenshotTests: XCTestCase {
         tab("הגדרות")
         shot("05-settings")
         app.swipeUp()
+        sleep(1)
         shot("06-settings-scrolled")
+        let guide = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "חיבור ל-Apple Pay")).firstMatch
+        if guide.waitForExistence(timeout: 5) {
+            guide.tap()
+            sleep(2)
+            shot("10-apple-pay")
+        }
 
-        // New workout: the system photo picker opens over the screen right away.
+        // New workout: the system photo picker opens over the window right away.
         tab("השבוע")
         let add = app.buttons["אימון חדש"]
         if add.waitForExistence(timeout: 5) {
@@ -57,10 +68,7 @@ final class ScreenshotTests: XCTestCase {
     func testScreensWithData() {
         app.launchArguments.append("-sampleData")
         app.launch()
-
-        let add = app.buttons["אימון חדש"]
-        XCTAssertTrue(add.waitForExistence(timeout: 20), "The week screen did not appear")
-        sleep(3)
+        waitForWeek()
         shot("11-week-data")
         app.swipeUp()
         sleep(1)
@@ -70,12 +78,10 @@ final class ScreenshotTests: XCTestCase {
         shot("13-week-data-end")
 
         tab("הגדרות")
-        sleep(1)
         shot("14-settings-data")
         budget()
 
         tab("הוצאות")
-        sleep(2)
         shot("15-expenses-data")
         app.swipeUp()
         sleep(1)
@@ -90,9 +96,46 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
+    /// The week in the light of the other parts of the day.
+    func testEveryLight() {
+        let arguments = app.launchArguments.dropLast()
+        for (name, light) in [("22-week-morning", "morning"), ("23-week-noon", "noon"), ("24-week-night", "night")] {
+            app.launchArguments = arguments + [light, "-sampleData"]
+            app.launch()
+            waitForWeek()
+            shot(name)
+        }
+    }
+
+    /// A run that was read from a screenshot, and the week after it was added.
+    func testAddingWorkout() {
+        app.launchArguments += ["-sampleData", "-sampleWorkout"]
+        app.launch()
+        waitForWeek()
+        app.buttons["אימון חדש"].tap()
+        let add = app.buttons["הוספת האימון"]
+        XCTAssertTrue(add.waitForExistence(timeout: 10), "The run was not shown")
+        sleep(2)
+        shot("25-new-workout-read")
+        add.tap()
+        sleep(3)
+        shot("26-week-goals-met")
+    }
+
+    /// The week with the text of the largest size that is not an accessibility size, and of one that is.
+    func testLargeText() {
+        let arguments = app.launchArguments + ["-sampleData", "-UIPreferredContentSizeCategoryName"]
+        for (name, size) in [("27-week-large-text", "XXXL"), ("28-week-larger-text", "AccessibilityL")] {
+            app.launchArguments = arguments + ["UICTContentSizeCategory\(size)"]
+            app.launch()
+            waitForWeek()
+            shot(name)
+        }
+    }
+
     /// From the settings to the budget screen, dividing the budget in another way, and back.
     private func budget() {
-        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "לשבוע")).firstMatch
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "שינוי התקציב")).firstMatch
         guard card.waitForExistence(timeout: 5) else { return XCTFail("The budget is missing from the settings") }
         card.tap()
         sleep(2)
@@ -115,10 +158,16 @@ final class ScreenshotTests: XCTestCase {
         shot("21-settings-new-budget")
     }
 
+    private func waitForWeek() {
+        XCTAssertTrue(app.buttons["אימון חדש"].waitForExistence(timeout: 20), "The week screen did not appear")
+        // The amounts count up and the goals move into place.
+        sleep(3)
+    }
+
     private func tab(_ title: String) {
         let button = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
         if button.waitForExistence(timeout: 5) { button.tap() }
-        sleep(1)
+        sleep(2)
     }
 
     private func shot(_ name: String) {
