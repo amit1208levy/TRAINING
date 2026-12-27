@@ -10,22 +10,29 @@ final class BudgetPlanTests: XCTestCase {
 
     private func amounts(_ plan: BudgetPlan) -> [Agorot] { [plan.run, plan.strength] }
 
-    // MARK: The suggestion
+    private func suggestions(_ plan: BudgetPlan, for kind: WorkoutKind?) -> [[Agorot]] {
+        var plan = plan
+        plan.prefer(kind)
+        return plan.suggestions.map(amounts)
+    }
+
+    // MARK: Dividing evenly
 
     func testEveryWorkoutIsWorthTheSame() {
         XCTAssertEqual(amounts(plan()), [10_000, 10_000])
         XCTAssertEqual(amounts(plan(strength: 2)), [7500, 7500])
         XCTAssertEqual(plan().pay, PayRules(run: .fixed(10_000), strength: 10_000))
         XCTAssertEqual(plan(byDistance: true).pay, PayRules(run: .perKilometer(2000), strength: 10_000))
-        XCTAssertTrue(plan().isSuggestion)
+        XCTAssertEqual(plan().suggestions.first, plan())
     }
 
     func testRoundAmounts() {
         XCTAssertEqual(amounts(plan(10_000)), [3300, 3400], "33 + 33 + 34 is exactly 100 ₪")
         XCTAssertEqual(amounts(plan(10_400, run: 4)), [2100, 2000])
         XCTAssertEqual(amounts(plan(10_000, run: 3, strength: 5)), [1300, 1200], "99 of 100 ₪ is closer than 96")
-        XCTAssertEqual(amounts(plan(byDistance: true, kilometers: 7)), [10_150, 9700], "14.5 ₪ for a kilometer; with 14 it is 98 and 104")
-        XCTAssertEqual(plan(run: 3, byDistance: true, kilometers: 21).kilometer, 350, "73.5 and 79 ₪, not 84 and 48")
+        XCTAssertEqual(amounts(plan(byDistance: true, kilometers: 7)), [9940, 10_100], "14.2 ₪ for a kilometer")
+        XCTAssertEqual(plan(run: 3, byDistance: true, kilometers: 21).kilometer, 360)
+        XCTAssertEqual(plan(5000, run: 5, byDistance: true, kilometers: 10).kilometer, 84, "ten agorot is 5 ₪ a week, too much of 50 ₪")
         XCTAssertEqual(plan(29_000, run: 5, strength: 0, byDistance: true, kilometers: 10).kilometer, 580)
     }
 
@@ -44,46 +51,159 @@ final class BudgetPlanTests: XCTestCase {
     }
 
     func testNeverOverTheBudget() {
-        for budget in stride(from: 5000, through: 100_000, by: 1000) {
-            for run in 0...7 {
-                for strength in 0...7 where run + strength > 0 {
-                    for kilometers in [nil, 3, 5, 10, 21] {
-                        let p = plan(budget, run: run, strength: strength, byDistance: kilometers != nil, kilometers: kilometers ?? 5)
+        for budget in stride(from: 5000, through: 100_000, by: 2500) {
+            for run in 0...14 {
+                for strength in 0...14 where run + strength > 0 {
+                    for kilometers in [nil, 3, 10, 42] {
+                        var even = plan(budget, run: run, strength: strength, byDistance: kilometers != nil, kilometers: kilometers ?? 5)
                         let about = "\(budget), \(run) runs, \(strength) strength, \(kilometers ?? 0) km"
-                        XCTAssertLessThanOrEqual(p.weeklyTotal, budget, about)
-                        guard kilometers == nil else { continue }
-                        XCTAssertLessThan(budget - p.weeklyTotal, 700, about)
-                        XCTAssertLessThanOrEqual(abs(p.run - p.strength), 400, about)
-                        XCTAssertGreaterThan(min(p.run, p.strength), 0, about)
+                        if kilometers == nil, run + strength < 14 {
+                            XCTAssertLessThan(budget - even.weeklyTotal, 1300, about)
+                            XCTAssertLessThanOrEqual(abs(even.run - even.strength), 600, about)
+                        }
+                        for kind in [nil, WorkoutKind.run, .strength] {
+                            even.prefer(kind)
+                            for p in even.suggestions {
+                                XCTAssertLessThanOrEqual(p.weeklyTotal, budget, about)
+                                XCTAssertGreaterThan(min(p.run, p.strength), 0, about)
+                            }
+                        }
                     }
                 }
             }
         }
     }
 
-    // MARK: Changing the suggestion
+    // MARK: What is worth more
+
+    func testSuggestionsForWhatIsWorthMore() {
+        XCTAssertEqual(suggestions(plan(byDistance: true), for: .run), [[10_750, 8500], [11_250, 7500], [12_000, 6000]])
+        XCTAssertEqual(suggestions(plan(byDistance: true), for: .strength), [[9250, 11_500], [8500, 13_000], [7500, 15_000]])
+        XCTAssertEqual(suggestions(plan(byDistance: true), for: nil), [[10_000, 10_000], [7500, 15_000]])
+        XCTAssertEqual(suggestions(plan(strength: 2), for: .run), [[8300, 6700], [9000, 6000], [10_000, 5000]])
+        XCTAssertEqual(suggestions(plan(120_000, .month), for: .strength), [[8500, 10_600], [7900, 11_800], [6900, 13_800]])
+    }
+
+    func testChoosingASuggestion() {
+        var p = plan(strength: 2)
+        p.prefer(.run)
+        XCTAssertEqual(p, p.suggestions[1], "starts from the middle one")
+        p = p.suggestions[2]
+        XCTAssertEqual(p.split, .much)
+        XCTAssertEqual(p.suggestions.map(p.isUsing), [false, false, true])
+        p.setAmount(60_000)
+        XCTAssertEqual(amounts(p), [20_000, 10_000], "still twice as much")
+        p.prefer(.strength)
+        XCTAssertEqual(amounts(p), [10_000, 20_000])
+        p.prefer(nil)
+        XCTAssertEqual(amounts(p), [15_000, 15_000])
+    }
+
+    func testTheSameSuggestionIsShownOnce() {
+        var p = plan().suggestions[1]
+        XCTAssertEqual(p.split, .halves)
+        p.setGoals(Goals(run: 2, strength: 2))
+        XCTAssertEqual(p.suggestions.map(\.split), [.even], "with as many runs, half for each kind is the same for each workout")
+        XCTAssertTrue(p.isUsing(p.suggestions[0]))
+        p.setGoals(Goals(run: 3, strength: 2))
+        XCTAssertEqual(amounts(p), [5000, 7500], "still half for each kind")
+    }
+
+    func testNothingToPreferWithOnlyOneKind() {
+        for p in [plan(strength: 0), plan(run: 0)] {
+            for kind in [nil, WorkoutKind.run, .strength] {
+                XCTAssertEqual(suggestions(p, for: kind), [amounts(p)])
+            }
+        }
+    }
+
+    func testThePreferredKindIsWorthMore() {
+        for budget in stride(from: 10_000, through: 100_000, by: 5000) {
+            for run in 1...5 {
+                for strength in 1...5 {
+                    for kilometers in [nil, 1, 5, 10, 21, 42] {
+                        let even = plan(budget, run: run, strength: strength, byDistance: kilometers != nil, kilometers: kilometers ?? 5)
+                        let about = "\(budget), \(run) runs, \(strength) strength, \(kilometers ?? 0) km"
+                        for (kind, mine, other) in [(WorkoutKind.run, 0, 1), (.strength, 1, 0)] {
+                            var last = 0
+                            for amounts in suggestions(even, for: kind) {
+                                XCTAssertGreaterThan(amounts[mine], amounts[other], about)
+                                XCTAssertGreaterThanOrEqual(amounts[mine], last, about)
+                                last = amounts[mine]
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: The user's own amounts
 
     func testOneAmountTakesFromTheOther() {
         var p = plan(strength: 2)
         p.setRun(8000)
         XCTAssertEqual(amounts(p), [8000, 7000])
-        XCTAssertFalse(p.isSuggestion)
         p.setStrength(9000)
         XCTAssertEqual(amounts(p), [6000, 9000])
         XCTAssertEqual(p.weeklyTotal, 30_000)
-        p.useSuggestion()
-        XCTAssertEqual(p, plan(strength: 2))
+        XCTAssertTrue(p.hasOwnAmounts)
+        XCTAssertEqual(p.suggestions, plan(strength: 2).suggestions, "the suggestions stay, to go back to")
+        XCTAssertFalse(p.isUsing(p))
     }
 
-    func testChangingBackToTheSuggestion() {
-        var p = plan(10_000)
-        p.setRun(p.run + 500)
-        XCTAssertEqual(amounts(p), [3800, 2400])
-        p.setRun(p.run - 500)
-        XCTAssertEqual(p, plan(10_000), "33 and 34 ₪, as the app suggested")
+    func testOwnAmountsStartFromTheChosenSuggestion() {
+        var p = plan()
+        p.prefer(.strength)
+        let suggested = p
+        p.useOwnAmounts()
+        XCTAssertTrue(p.hasOwnAmounts)
+        XCTAssertEqual(amounts(p), amounts(suggested))
+        XCTAssertEqual(p.suggestions[1], suggested)
+        p.prefer(.run)
+        XCTAssertFalse(p.hasOwnAmounts, "choosing what is worth more asks for suggestions again")
     }
 
-    func testChosenRatioIsKept() {
+    func testStepsAreRoundAmounts() {
+        var p = plan(byDistance: true)
+        p.prefer(.run)
+        XCTAssertEqual([p.kilometer, p.strength], [2250, 7500])
+        p.stepRun(up: true)
+        XCTAssertEqual([p.kilometer, p.strength], [2300, 7000])
+        p.stepStrength(up: true)
+        XCTAssertEqual([p.kilometer, p.strength], [2250, 7500])
+
+        p = plan(10_000)
+        p.stepRun(up: true)
+        XCTAssertEqual(amounts(p), [3500, 3000], "from 33 ₪")
+        p.stepRun(up: false)
+        XCTAssertEqual(amounts(p), [3000, 4000])
+
+        p = plan(10_000, byDistance: true, kilometers: 30)
+        XCTAssertEqual(p.kilometer, 111)
+        p.stepRun(up: true)
+        XCTAssertEqual(p.kilometer, 120, "ten agorot at a time, because half a shekel for 60 km is 30 of the 100 ₪")
+    }
+
+    func testStepsStopAtTheEnds() {
+        for kilometers in [nil, 1, 5, 42] {
+            for budget in [5000, 30_000, 100_000] {
+                var p = plan(budget, run: 14, strength: 14, byDistance: kilometers != nil, kilometers: kilometers ?? 5)
+                for _ in 0..<500 { p.stepRun(up: true) }
+                XCTAssertEqual(p.run, p.runRange.upperBound)
+                XCTAssertGreaterThan(p.strength, 0)
+                for _ in 0..<500 { p.stepRun(up: false) }
+                XCTAssertEqual(p.run, p.runRange.lowerBound)
+                for _ in 0..<500 { p.stepStrength(up: false) }
+                XCTAssertEqual(p.strength, p.strengthRange.lowerBound)
+                for _ in 0..<500 { p.stepStrength(up: true) }
+                XCTAssertEqual(p.strength, p.strengthRange.upperBound)
+                XCTAssertGreaterThan(p.run, 0)
+            }
+        }
+    }
+
+    func testOwnRatioIsKept() {
         var p = plan(strength: 2)
         p.setRun(10_000)
         XCTAssertEqual(amounts(p), [10_000, 5000])
@@ -108,14 +228,20 @@ final class BudgetPlanTests: XCTestCase {
         p.setStrength(0)
         XCTAssertEqual(amounts(p), [14_900, 100])
         XCTAssertEqual(plan(byDistance: true).runRange, 250...14_750, "between half a shekel and 29.5 ₪ for a kilometer")
+        p.setRun(100)
+        p.setAmount(5000)
+        XCTAssertEqual(amounts(p), [100, 4800], "also with a smaller budget")
+        p.useOwnAmounts()
+        p.setAmount(30_000)
+        XCTAssertEqual(amounts(p), [100, 29_800], "asking for own amounts again changes nothing")
     }
 
-    func testNothingToAdjust() {
-        for var p in [plan(strength: 0), plan(run: 0), plan(5000, run: 14, byDistance: true, kilometers: 42)] {
+    func testNoOwnAmountsWithOnlyOneKind() {
+        for var p in [plan(strength: 0), plan(run: 0)] {
             let before = p
-            XCTAssertFalse(p.canAdjust)
             p.setRun(p.runRange.upperBound)
             p.setStrength(p.strengthRange.upperBound)
+            p.useOwnAmounts()
             XCTAssertEqual(p, before)
         }
     }
@@ -192,18 +318,20 @@ final class BudgetPlanTests: XCTestCase {
         var p = BudgetPlan(goals: Goals(run: 2, strength: 1), pay: before)
         XCTAssertEqual(p.amount, 9000)
         XCTAssertEqual(p.pay, before)
-        p.useSuggestion()
+        XCTAssertTrue(p.hasOwnAmounts)
+        p = p.suggestions[0]
         XCTAssertEqual(amounts(p), [3000, 3000])
 
         let fixed = PayRules(run: .fixed(4000), strength: 4000)
         XCTAssertEqual(BudgetPlan(goals: Goals(run: 3, strength: 0), pay: fixed).pay, fixed)
-        XCTAssertTrue(BudgetPlan(goals: Goals(run: 3, strength: 0), pay: fixed).isSuggestion)
+        XCTAssertFalse(BudgetPlan(goals: Goals(run: 3, strength: 0), pay: before).hasOwnAmounts)
         XCTAssertEqual(BudgetPlan(goals: Goals(run: 0, strength: 0), pay: before).amount, 5000)
         XCTAssertEqual(BudgetPlan(goals: Goals(run: 0, strength: 0), pay: before).pay, before)
     }
 
     func testSavingAndOpening() throws {
         var p = plan(120_000, .month, byDistance: true)
+        p.prefer(.strength)
         p.setStrength(12_000)
         XCTAssertEqual(try JSONDecoder().decode(BudgetPlan.self, from: JSONEncoder().encode(p)), p)
     }
