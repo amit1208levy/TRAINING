@@ -140,6 +140,8 @@ private struct GoalTiles: View {
     let summary: WeekSummary
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// The same for both symbols, so everything below them lines up.
+    @ScaledMetric(relativeTo: .callout) private var iconHeight = 22.0
 
     var body: some View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
@@ -155,6 +157,7 @@ private struct GoalTiles: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 Image(systemName: kind.icon)
+                    .frame(height: iconHeight)
                 Text(kind.title)
             }
             .font(.callout.weight(.semibold))

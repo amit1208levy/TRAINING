@@ -28,6 +28,8 @@ struct UploadView: View {
     var body: some View {
         NavigationStack {
             content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(.systemGroupedBackground))
                 .navigationTitle("אימון חדש")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -49,28 +51,28 @@ struct UploadView: View {
     @ViewBuilder private var content: some View {
         switch phase {
         case .empty:
-            ContentUnavailableView {
-                Label("צילום מסך מ-Strava", systemImage: "photo")
-            } description: {
-                Text("צריך לראות בצילום את סוג האימון, את התאריך ואת השעה. בריצה צריך לראות גם את המרחק.")
-            } actions: {
-                Button("בחירת צילום", action: pick)
-            }
+            notice(
+                "צילום מסך מ-Strava", systemImage: "photo",
+                text: "צריך לראות בצילום את סוג האימון, את התאריך ואת השעה. בריצה צריך לראות גם את המרחק.",
+                button: "בחירת צילום"
+            )
         case .reading:
             ProgressView("קורא את הצילום")
         case .accepted(let image, let workout, let preview):
             review(image, workout, preview)
         case .rejected(let image, let workout, let reason):
             review(image, workout, rejectedBecause: reason)
-        case .failed(let message):
-            ContentUnavailableView {
-                Label("לא הצלחנו לקרוא את האימון", systemImage: "exclamationmark.triangle")
-            } description: {
-                Text(message)
-            } actions: {
-                Button("בחירת צילום אחר", action: pick)
-            }
+        case .failed(let reason):
+            notice("לא הצלחנו לקרוא את האימון", systemImage: "exclamationmark.triangle", text: reason, button: "בחירת צילום אחר")
         }
+    }
+
+    /// A screen with nothing to check yet, only a screenshot to choose.
+    private func notice(_ title: LocalizedStringKey, systemImage: String, text: String, button: LocalizedStringKey) -> some View {
+        ContentUnavailableView(title, systemImage: systemImage, description: Text(text))
+            .safeAreaInset(edge: .bottom) {
+                MainButton(button, action: pick)
+            }
     }
 
     // MARK: What was read

@@ -37,8 +37,10 @@ struct TitledSection<Content: View>: View {
 }
 
 /// The main button at the bottom of a screen: black with white text, and the
-/// other way round in dark mode.
+/// other way round in dark mode. What scrolls behind it fades into the screen.
 struct MainButton: View {
+    private static let screen = Color(.systemGroupedBackground)
+
     private let title: LocalizedStringKey
     private let action: () -> Void
 
@@ -58,6 +60,9 @@ struct MainButton: View {
         .buttonBorderShape(.capsule)
         .controlSize(.large)
         .padding()
-        .background(.bar)
+        .background(
+            LinearGradient(colors: [Self.screen.opacity(0), Self.screen], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.2)),
+            ignoresSafeAreaEdges: .all
+        )
     }
 }

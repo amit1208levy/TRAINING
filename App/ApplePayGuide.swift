@@ -50,7 +50,7 @@ struct ApplePayGuide: View {
                 Text("השמות באייפון שלך יכולים להיות קצת שונים. אחרי התשלום הבא בחנות, הוא יופיע במסך ההוצאות.")
             }
             Section {
-                Button("פתיחת קיצורים") {
+                Button("פתיחת קיצורים", systemImage: "arrow.up.forward.app") {
                     if let url = URL(string: "shortcuts://") { openURL(url) }
                 }
             }

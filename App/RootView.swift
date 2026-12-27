@@ -38,6 +38,9 @@ private struct UnreadableView: View {
             Text("הם עדיין שמורים באייפון. כדאי לנסות שוב.")
         } actions: {
             Button("ניסיון נוסף") { store.load() }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .fontWeight(.semibold)
             Button("התחלה מחדש", role: .destructive) { isConfirming = true }
         }
         .confirmationDialog("להתחיל מחדש?", isPresented: $isConfirming, titleVisibility: .visible) {
