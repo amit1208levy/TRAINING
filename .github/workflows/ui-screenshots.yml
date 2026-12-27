@@ -1,0 +1,101 @@
+# Opens the app in the iPhone simulator, goes through every screen and keeps a
+# screenshot of each as a downloadable artifact ("ui-screenshots"). The images
+# in docs/ui/ are copied from it. Nothing is uploaded to TestFlight here.
+name: UI screenshots
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "UITests/**"
+      - ".github/workflows/ui-screenshots.yml"
+  push:
+    branches: [main]
+    paths:
+      - "App/**"
+      - "Core/Package.swift"
+      - "Core/Sources/**"
+      - "Config/**"
+      - "UITests/**"
+      - "project.yml"
+      - ".github/workflows/ui-screenshots.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select the newest Xcode
+        run: |
+          newest=$(ls -d /Applications/Xcode_*.app | grep -E 'Xcode_[0-9.]+\.app$' | sort -V | tail -1)
+          sudo xcode-select -s "$newest/Contents/Developer"
+          xcodebuild -version
+
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      # The newest iPhone on the newest iOS runtime, with a clean status bar.
+      - name: Start a simulator
+        run: |
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          data = json.load(sys.stdin)["devices"]
+          def version(runtime):
+              return [int(n) for n in re.findall(r"\d+", runtime.split("iOS")[-1])]
+          runtimes = sorted((r for r in data if ".iOS-" in r and data[r]), key=version)
+          phones = [d for d in data[runtimes[-1]] if d["name"].startswith("iPhone") and "Pro" in d["name"] and "Max" not in d["name"]]
+          phones = phones or [d for d in data[runtimes[-1]] if d["name"].startswith("iPhone")]
+          print(phones[-1]["udid"])
+          ')
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid"
+          xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl list devices | grep "$udid"
+
+      - name: Go through the screens
+        run: |
+          xcodebuild test \
+            -project TrainingApp.xcodeproj \
+            -scheme TrainingApp \
+            -destination "id=$UDID" \
+            -only-testing:TrainingUITests \
+            -resultBundlePath "$RUNNER_TEMP/ui.xcresult" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Collect the screenshots
+        if: ${{ !cancelled() }}
+        run: |
+          raw="$RUNNER_TEMP/raw"; out="$RUNNER_TEMP/screenshots"
+          mkdir -p "$raw" "$out"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ui.xcresult" --output-path "$raw"
+          python3 - "$raw" "$out" <<'PY'
+          import json, re, shutil, sys
+          from pathlib import Path
+          raw, out = Path(sys.argv[1]), Path(sys.argv[2])
+          for test in json.loads((raw / "manifest.json").read_text()):
+              for item in test.get("attachments", []):
+                  name = re.match(r"\d\d-[a-z-]+", item.get("suggestedHumanReadableName", ""))
+                  if name:
+                      shutil.copy(raw / item["exportedFileName"], out / f"{name.group(0)}.png")
+          print("\n".join(sorted(p.name for p in out.iterdir())))
+          PY
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: ui-screenshots
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: error
+          retention-days: 30
