@@ -6,6 +6,20 @@ import TrainingCore
 /// (UITests/ScreenshotTests.swift). Only in builds for testing: the builds
 /// for TestFlight are made without it.
 enum SampleData {
+    /// The part of the day given with -light, to see the screens in every light.
+    static var light: DayPart? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let option = arguments.firstIndex(of: "-light"), option + 1 < arguments.count else { return nil }
+        return DayPart(rawValue: arguments[option + 1])
+    }
+
+    /// A run that was just read from a screenshot, when the app was opened with
+    /// -sampleWorkout. The simulator has no screenshots from Strava to choose.
+    static func workout(now: Date) -> Workout? {
+        guard ProcessInfo.processInfo.arguments.contains("-sampleWorkout") else { return nil }
+        return Workout(kind: .run, startedAt: now.addingTimeInterval(-3600), distanceMeters: 5000)
+    }
+
     /// A file with the sample data in a new folder, when the app was opened with
     /// -sampleData. The data on the device is not touched.
     static func file() -> LedgerFile? {

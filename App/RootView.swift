@@ -40,7 +40,7 @@ private struct UnreadableView: View {
             Button("ניסיון נוסף") { store.load() }
             Button("התחלה מחדש", role: .destructive) { isConfirming = true }
         }
-        .background(Palette.page.ignoresSafeArea())
+        .background { SoftLight() }
         .confirmationDialog("להתחיל מחדש?", isPresented: $isConfirming, titleVisibility: .visible) {
             Button("התחלה מחדש", role: .destructive) { store.startOver() }
         } message: {

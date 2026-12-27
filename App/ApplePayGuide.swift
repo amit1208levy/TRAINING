@@ -31,37 +31,43 @@ struct ApplePayGuide: View {
     }
 
     var body: some View {
-        ScrollView {
+        Page(picture: .light) { _ in
             VStack(alignment: .leading, spacing: 16) {
                 if let lastPayment {
-                    HStack(spacing: 10) {
-                        PulseDot()
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Image(systemName: "checkmark")
+                            .fontWeight(.bold)
+                            .accessibilityHidden(true)
                         Text("מחובר. התשלום האחרון נרשם ב\(lastPayment).")
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    .font(.subheadline)
+                    .font(.callout)
                     .foregroundStyle(Palette.sage)
-                    .padding(14)
-                    .card(Palette.olive, edge: Palette.sage.opacity(0.14))
+                    .padding(24)
+                    .card()
                     .rise()
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(steps.indices, id: \.self) { index in
-                        if index > 0 { RowDivider(inset: 54) }
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        if index > 0 { RowDivider() }
+                        HStack(alignment: .firstTextBaseline, spacing: 16) {
                             Text(verbatim: "\(index + 1)")
-                                .font(.serif(16, relativeTo: .body))
+                                .font(.callout.weight(.semibold))
+                                .monospacedDigit()
                                 .foregroundStyle(Palette.goldInk)
-                                .frame(width: 28, height: 28)
+                                .frame(minWidth: 32, minHeight: 32)
                                 .background(Palette.goldFill, in: .circle)
+                                .accessibilityHidden(true)
                             Text(steps[index])
-                                .font(.subheadline)
+                                .font(.callout)
                                 .foregroundStyle(Palette.ink)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        .padding(14)
+                        .padding(.vertical, 16)
                     }
                 }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 8)
                 .card()
                 .rise(0.06)
                 Note("השמות באייפון שלך יכולים להיות קצת שונים. אחרי התשלום הבא בחנות, הוא יופיע במסך ההוצאות.")
@@ -69,16 +75,10 @@ struct ApplePayGuide: View {
                 MainButton("פתיחת קיצורים", icon: "arrow.up.forward.app") {
                     if let url = URL(string: "shortcuts://") { openURL(url) }
                 }
-                .padding(.top, 4)
+                .padding(.top, 8)
                 .rise(0.14)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 16)
         }
-        .scrollIndicators(.hidden)
-        .bottomBarInset()
-        .background(Palette.page)
         .navigationTitle("חיבור ל-Apple Pay")
         .navigationBarTitleDisplayMode(.inline)
     }

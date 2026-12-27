@@ -17,146 +17,85 @@ struct ExpensesView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        Text(weeks.range(from: summary.weekStart, to: summary.lastDay))
-                            .font(.subheadline)
-                            .foregroundStyle(Palette.muted)
-                            .padding(.horizontal, 4)
-                            .rise()
-                        WithTile { spending } tile: { remaining }
-                            .rise(0.05)
-                    }
-                    TitledSection("לפי ימים") { chart }
-                        .rise(0.1)
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            SectionLabel("תשלומים")
-                            Spacer(minLength: 8)
-                            if isConnected { connected }
-                        }
-                        payments
-                        Note("תשלומי Apple Pay בהצמדה נרשמים כאן לבד. קניות באינטרנט, מזומן וביט לא נספרים. כדי לתקן סכום לוחצים על התשלום.")
-                    }
-                    .rise(0.15)
+            Page(picture: .light) { _ in
+                VStack(alignment: .leading, spacing: 24) {
+                    ScreenHeader(
+                        state: StatePill(isApplePayConnected: isConnected),
+                        side: weeks.range(from: summary.weekStart, to: summary.lastDay),
+                        title: "הוצאת השבוע", amount: summary.spent
+                    )
+                    chart
+                        .rise(0.2)
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 16)
+                TitledSection("תשלומים") {
+                    payments
+                    Note("תשלומי Apple Pay בהצמדה נרשמים כאן לבד. קניות באינטרנט, מזומן וביט לא נספרים. כדי לתקן סכום לוחצים על התשלום.")
+                }
+                .rise(0.28)
             }
             .scrollDismissesKeyboard(.interactively)
-            .scrollIndicators(.hidden)
-            .bottomBarInset()
-            .background(Palette.page)
-            .navigationTitle("הוצאות")
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 
     // MARK: The week
 
-    private var spending: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("הוצאת השבוע")
-                .font(.footnote)
-                .foregroundStyle(Palette.muted)
-            BigAmount(amount: summary.spent, size: 42)
-            Spacer(minLength: 0)
-            Text(summary.paymentsNote)
-                .font(.caption)
-                .foregroundStyle(Palette.muted)
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .hero()
-        .accessibilityElement(children: .combine)
-    }
-
-    /// What is left to spend, or by how much the balance is below zero.
-    private var remaining: some View {
-        let isOver = summary.balance < 0
-        let tone = isOver ? Palette.rose : Palette.sage
-        return VStack(alignment: .leading, spacing: 8) {
-            Text(isOver ? "חריגה" : "נשארו")
-                .font(.caption.weight(.semibold))
-            Spacer(minLength: 0)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(shekels(abs(summary.balance)))
-                    .font(.serif(25, relativeTo: .title2))
-                    .monospacedDigit()
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                Text(isOver ? "מעבר לתקציב" : "להוציא השבוע")
-                    .font(.caption)
-            }
-        }
-        .foregroundStyle(tone)
-        .padding(14)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .card(isOver ? Palette.wine : Palette.olive, edge: tone.opacity(0.14), radius: 24)
-        .accessibilityElement(children: .combine)
-    }
-
-    /// One bar for every day of the week.
+    /// One bar for every day of the week, and what is left to spend.
     private var chart: some View {
         // Small amounts stay small, rather than filling the bar.
         let highest = max(2000, summary.spentByDay.map(\.spent).max() ?? 0)
-        let calendar = weeks.calendar
-        return HStack(alignment: .bottom, spacing: 8) {
-            ForEach(Array(summary.spentByDay.enumerated()), id: \.element.id) { order, day in
-                DayBar(
-                    day: day, highest: highest,
-                    isToday: calendar.isDate(day.day, inSameDayAs: now), isFuture: day.day > now,
-                    order: order, weeks: weeks
-                )
+        let isOver = summary.balance < 0
+        return VStack(spacing: 0) {
+            HStack(alignment: .bottom, spacing: 8) {
+                ForEach(Array(summary.spentByDay.enumerated()), id: \.element.id) { order, day in
+                    DayBar(
+                        day: day, part: Double(day.spent) / Double(highest),
+                        isToday: weeks.calendar.isDate(day.day, inSameDayAs: now), order: order, weeks: weeks
+                    )
+                }
             }
+            RowDivider()
+                .padding(.vertical, 16)
+            HStack(spacing: 16) {
+                Text(isOver ? "הוצאת יותר מהתקציב" : "נשאר לך להוציא")
+                    .foregroundStyle(Palette.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(shekels(summary.balance))
+                    .fontWeight(.semibold)
+                    .monospacedDigit()
+                    .foregroundStyle(isOver ? Palette.rose : Palette.ink)
+            }
+            .font(.callout)
+            .accessibilityElement(children: .combine)
         }
-        .padding(14)
+        .padding(.horizontal, 24)
+        .padding(.top, 24)
+        .padding(.bottom, 16)
         .card()
     }
 
     // MARK: Payments
 
-    private var connected: some View {
-        HStack(spacing: 6) {
-            PulseDot()
-            Text("Apple Pay מחובר")
-        }
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(Palette.sage)
-        .padding(.horizontal, 10)
-        .frame(minHeight: 24)
-        .background(Palette.sage.opacity(0.16), in: .capsule)
-        .accessibilityElement(children: .combine)
-    }
-
     @ViewBuilder private var payments: some View {
         if !isConnected {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 16) {
                 Text("מחברים את Apple Pay פעם אחת, ומאז כל תשלום נרשם כאן לבד.")
-                    .font(.subheadline)
+                    .font(.callout)
                     .foregroundStyle(Palette.ink)
                 NavigationLink {
                     ApplePayGuide(lastPayment: nil)
                 } label: {
-                    Text("איך מחברים")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.gold)
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 44)
-                        .background(Palette.gold.opacity(0.14), in: .capsule)
-                        .overlay { Capsule().strokeBorder(Palette.gold.opacity(0.4), lineWidth: 1) }
+                    OutlineLabel("איך מחברים")
                 }
                 .buttonStyle(Pressable())
             }
-            .padding(16)
+            .padding(24)
             .card()
         } else if summary.expenses.isEmpty {
             Text("עוד אין תשלומים השבוע.")
-                .font(.subheadline)
+                .font(.callout)
                 .foregroundStyle(Palette.muted)
-                .padding(16)
+                .padding(24)
                 .card()
         } else {
             VStack(spacing: 0) {
@@ -168,6 +107,7 @@ struct ExpensesView: View {
                     }
                 }
             }
+            .padding(.horizontal, 8)
             .card()
         }
     }
@@ -177,9 +117,8 @@ struct ExpensesView: View {
             draft = expense.amount.map(editableShekels) ?? ""
             withAnimation(.snappy) { editing = editing == expense.id ? nil : expense.id }
         } label: {
-            HStack(spacing: 12) {
-                MerchantTile(merchant: expense.merchant)
-                VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 0) {
                     Text(expense.merchant.isEmpty ? "תשלום" : expense.merchant)
                         .font(.callout.weight(.medium))
                         .foregroundStyle(Palette.ink)
@@ -188,24 +127,18 @@ struct ExpensesView: View {
                         .foregroundStyle(Palette.muted)
                 }
                 .multilineTextAlignment(.leading)
-                Spacer(minLength: 8)
+                Spacer(minLength: 0)
                 if let amount = expense.amount {
                     Text(amount > 0 ? shekels(-amount) : shekels(0))
                         .font(.callout.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(amount > 0 ? Palette.ink : Palette.muted)
                 } else if editing != expense.id {
-                    Text("הוספת סכום")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.gold)
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 44)
-                        .background(Palette.gold.opacity(0.14), in: .capsule)
-                        .overlay { Capsule().strokeBorder(Palette.gold.opacity(0.4), lineWidth: 1) }
+                    OutlineLabel("הוספת סכום")
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
             .frame(minHeight: 64)
             .contentShape(.rect)
         }
@@ -233,7 +166,7 @@ struct ExpensesView: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text("כמה שילמת?")
-                    .font(.subheadline)
+                    .font(.callout)
                     .foregroundStyle(Palette.ink)
                 TextField("0", text: $draft)
                     .keyboardType(.decimalPad)
@@ -241,13 +174,10 @@ struct ExpensesView: View {
                     .font(.callout)
                     .monospacedDigit()
                     .foregroundStyle(Palette.ink)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, 16)
                     .frame(minHeight: 44)
-                    .background(Palette.track, in: .rect(cornerRadius: 14))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 14)
-                            .strokeBorder(isWrong ? Palette.error : Palette.gold.opacity(0.55), lineWidth: 1)
-                    }
+                    .background(Palette.track, in: .capsule)
+                    .overlay { Capsule().strokeBorder(isWrong ? Palette.error : Palette.goldLine, lineWidth: 1) }
                     .accessibilityLabel("סכום בשקלים")
                     .onAppear { isTyping = true }
                 Button {
@@ -256,7 +186,7 @@ struct ExpensesView: View {
                     }
                 } label: {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(Palette.goldInk)
                         .frame(width: 44, height: 44)
                         .background(Palette.goldFill, in: .circle)
@@ -270,50 +200,42 @@ struct ExpensesView: View {
                 .font(.footnote)
                 .foregroundStyle(isWrong ? Palette.error : Palette.muted)
         }
-        .padding(.horizontal, 14)
-        .padding(.bottom, 14)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 16)
         .transition(.opacity)
     }
 }
 
 /// A day's spending as a bar that grows from the bottom.
 private struct DayBar: View {
+    private static let height: CGFloat = 80
+
     let day: DayTotal
-    let highest: Agorot
+    /// The day's spending out of the highest day of the week, from 0 to 1.
+    let part: Double
     let isToday: Bool
-    let isFuture: Bool
     let order: Int
     let weeks: WeekCalendar
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isGrown = false
 
-    private var fill: Color {
-        if isToday { return Palette.gold }
-        if day.spent > 0 { return Palette.spent }
-        return isFuture ? Palette.future : Palette.heat[0]
-    }
-
     var body: some View {
-        let height = max(4, 64 * CGFloat(day.spent) / CGFloat(highest))
-        VStack(spacing: 6) {
+        let height = isGrown || reduceMotion ? max(8, Self.height * part) : 8
+        VStack(spacing: 8) {
             Text(day.spent > 0 ? amountNumber(day.spent) : " ")
-                .font(.system(size: 10.5, weight: .semibold))
-                .monospacedDigit()
-                .foregroundStyle(isToday ? Palette.gold : Palette.muted)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .frame(height: 14)
-            RoundedRectangle(cornerRadius: min(8, height / 2))
-                .fill(fill)
-                .frame(maxWidth: 26)
-                .frame(height: isGrown || reduceMotion ? height : 4)
-                .shadow(color: isToday ? Palette.gold.opacity(0.4) : .clear, radius: 9)
-                .frame(height: 64, alignment: .bottom)
+                .foregroundStyle(Palette.goldLight)
+            bar
+                .frame(height: height)
+                .frame(height: Self.height, alignment: .bottom)
             Text(weeks.weekdayLetter(day.day))
-                .font(.caption.weight(isToday ? .bold : .regular))
-                .foregroundStyle(isToday ? Palette.ink : Palette.muted)
+                .fontWeight(isToday ? .semibold : .regular)
+                .foregroundStyle(isToday ? Palette.goldLight : Palette.muted)
         }
+        .font(.footnote)
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
         .frame(maxWidth: .infinity)
         .animation(.snappy, value: day.spent)
         .onAppear {
@@ -323,31 +245,15 @@ private struct DayBar: View {
         .accessibilityLabel(weeks.weekday(day.day))
         .accessibilityValue(shekels(day.spent))
     }
-}
 
-/// The first letter of a shop, in one of the app's colors. The same shop always
-/// gets the same color.
-private struct MerchantTile: View {
-    let merchant: String
-
-    private var tone: Color {
-        let tones = [Palette.sage, Palette.rose, Palette.gold]
-        return tones[merchant.unicodeScalars.reduce(0) { ($0 + Int($1.value)) % tones.count }]
-    }
-
-    var body: some View {
-        Group {
-            if let letter = merchant.first(where: \.isLetter) {
-                Text(verbatim: letter.uppercased())
-                    .font(.serif(19, relativeTo: .body))
-            } else {
-                Image(systemName: "creditcard")
-                    .font(.system(size: 17, weight: .medium))
-            }
+    @ViewBuilder private var bar: some View {
+        let outline = RoundedRectangle(cornerRadius: 8)
+        if day.spent > 0 {
+            outline
+                .fill(Palette.bar)
+                .shadow(color: Palette.gold.opacity(0.3), radius: 12)
+        } else {
+            outline.fill(Palette.raised)
         }
-        .foregroundStyle(tone)
-        .frame(width: 40, height: 40)
-        .background(tone.opacity(0.15), in: .rect(cornerRadius: 13))
-        .accessibilityHidden(true)
     }
 }

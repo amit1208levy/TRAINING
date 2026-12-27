@@ -46,6 +46,9 @@ extension WeekCalendar {
     /// "יום חמישי, 24 בדצמבר"
     func fullDay(_ date: Date) -> String { date.formatted(style.weekday(.wide).day().month(.wide)) }
 
+    /// "24 בדצמבר"
+    func day(_ date: Date) -> String { date.formatted(style.day().month(.wide)) }
+
     /// "דצמבר"
     func month(_ date: Date) -> String { date.formatted(style.month(.wide)) }
 
@@ -54,15 +57,7 @@ extension WeekCalendar {
 
     /// "20–26 בדצמבר", or "27 בדצמבר – 2 בינואר"
     func range(from first: Date, to last: Date) -> String {
-        let day = style.day().month(.wide)
-        guard calendar.isDate(first, equalTo: last, toGranularity: .month) else {
-            return "\(first.formatted(day)) – \(last.formatted(day))"
-        }
+        guard calendar.isDate(first, equalTo: last, toGranularity: .month) else { return "\(day(first)) – \(day(last))" }
         return Date.IntervalFormatStyle(locale: .app, calendar: calendar, timeZone: calendar.timeZone).day().month(.wide).format(first..<last)
     }
-}
-
-extension String {
-    /// Keeps a short text such as "×1.5" in its order inside Hebrew.
-    var leftToRight: String { "\u{2066}\(self)\u{2069}" }
 }

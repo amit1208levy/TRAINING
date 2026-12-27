@@ -28,17 +28,19 @@ struct MainView: View {
                 Spacer()
                 BottomBar(screen: $screen) { isAddingWorkout = true }
                     .background(alignment: .bottom) {
-                        BottomFade().frame(height: 130)
+                        BottomFade().frame(height: 136)
                     }
             }
             // The bar stays behind the keyboard, like a system tab bar.
             .ignoresSafeArea(edges: .bottom)
         }
-        .animation(.easeOut(duration: 0.22), value: screen)
-        .background(Palette.page.ignoresSafeArea())
+        .animation(.easeOut(duration: 0.3), value: screen)
+        .background { SoftLight() }
         .sheet(isPresented: $isAddingWorkout) {
-            UploadView(ledger: ledger)
+            // The balance rolls to its new amount while the window closes.
+            UploadView(ledger: ledger) { screen = .week }
         }
+        .sensoryFeedback(.success, trigger: ledger.entries.count)
     }
 }
 
@@ -63,8 +65,9 @@ struct BottomBar: View {
         }
     }
 
-    static let height: CGFloat = 64
-    static let margin: CGFloat = 22
+    private static let height: CGFloat = 64
+    /// What the bar covers at the bottom of the screen, with the space below it.
+    static let space = height + Metrics.margin
 
     @Binding var screen: Screen
     let addWorkout: () -> Void
@@ -72,22 +75,20 @@ struct BottomBar: View {
     @Namespace private var namespace
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             HStack(spacing: 0) {
                 ForEach(Screen.allCases, id: \.self) { button(for: $0) }
             }
-            .padding(5)
+            .padding(4)
             .frame(height: Self.height)
-            .background(Palette.bar, in: .capsule)
-            .overlay { Capsule().strokeBorder(Palette.ink.opacity(0.08), lineWidth: 1) }
-            .shadow(color: .black.opacity(0.6), radius: 16, y: 12)
+            .modifier(BarGlass())
             .animation(.snappy, value: screen)
             .sensoryFeedback(.selection, trigger: screen)
 
-            AddButton(action: addWorkout)
+            addButton
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, Self.margin)
+        .padding(.horizontal, Metrics.margin)
+        .padding(.bottom, Metrics.margin)
     }
 
     private func button(for item: Screen) -> some View {
@@ -97,18 +98,18 @@ struct BottomBar: View {
         } label: {
             VStack(spacing: 2) {
                 Image(systemName: item.icon)
-                    .font(.system(size: 19, weight: .medium))
+                    .font(.system(size: 20, weight: .medium))
                     .frame(height: 24)
                     .accessibilityHidden(true)
                 Text(item.title)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 13, weight: .medium))
             }
-            .foregroundStyle(isOn ? Palette.gold : Palette.muted)
+            .foregroundStyle(isOn ? Palette.goldLight : Palette.ink.opacity(0.78))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
                 if isOn {
                     Capsule()
-                        .fill(Palette.tabOn)
+                        .fill(Palette.chosen)
                         .matchedGeometryEffect(id: "selected", in: namespace)
                 }
             }
@@ -118,39 +119,36 @@ struct BottomBar: View {
         .accessibilityAddTraits(isOn ? .isSelected : [])
         .accessibilityShowsLargeContentViewer { Label(item.title, systemImage: item.icon) }
     }
-}
 
-/// The gold + that opens a new workout, with a ring that keeps growing out of it.
-private struct AddButton: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
+    /// The gold + that opens a new workout.
+    private var addButton: some View {
+        Button(action: addWorkout) {
             Image(systemName: "plus")
-                .font(.system(size: 26, weight: .semibold))
+                .font(.system(size: 24, weight: .semibold))
                 .foregroundStyle(Palette.goldInk)
-                .frame(width: BottomBar.height, height: BottomBar.height)
-                .background(Palette.goldFill, in: .circle)
-                .shadow(color: Palette.gold.opacity(0.35), radius: 14, y: 10)
+                .frame(width: Self.height, height: Self.height)
+                .background {
+                    Circle()
+                        .fill(Palette.goldFill)
+                        .shadow(color: Palette.gold.opacity(0.4), radius: 16, y: 8)
+                }
         }
         .buttonStyle(Pressable(scale: 0.92))
         .accessibilityLabel("אימון חדש")
         .accessibilityShowsLargeContentViewer { Label("אימון חדש", systemImage: "plus") }
-        .background { Halo() }
     }
 }
 
-private struct Halo: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isOut = false
-
-    var body: some View {
-        Circle()
-            .strokeBorder(Palette.gold, lineWidth: 2)
-            .scaleEffect(isOut ? 1.5 : 1)
-            .opacity(reduceMotion || isOut ? 0 : 0.5)
-            .animateForever(.easeOut(duration: 2.6).repeatForever(autoreverses: false)) { isOut = true }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+/// The glass of the bar. From iOS 26 it is the system's own, which bends what
+/// scrolls behind it.
+private struct BarGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.tint(Palette.page.opacity(0.5)), in: .capsule)
+        } else {
+            content
+                .glass(in: .capsule)
+                .environment(\.isOverRoad, true)
+        }
     }
 }
