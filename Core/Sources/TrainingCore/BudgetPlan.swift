@@ -9,6 +9,7 @@ public struct BudgetPlan: Codable, Equatable, Sendable {
         public var step: Agorot { self == .week ? 1000 : 5000 }
 
         fileprivate func clamp(_ amount: Agorot) -> Agorot { min(allowed.upperBound, max(allowed.lowerBound, amount)) }
+        fileprivate func round(_ amount: Agorot) -> Agorot { clamp((amount + step / 2) / step * step) }
     }
 
     /// How a run compares with a strength workout.
@@ -17,7 +18,10 @@ public struct BudgetPlan: Codable, Equatable, Sendable {
     public static let allowedRunKilometers = 1...42
     private static let shekel: Agorot = 100
 
-    public private(set) var amount: Agorot
+    /// Setting one sets the other to about the same, so looking at the budget the
+    /// other way and going back changes nothing.
+    private var weekAmount: Agorot = 0
+    private var monthAmount: Agorot = 0
     public private(set) var period: Period
     public private(set) var goals: Goals
     public private(set) var isByDistance: Bool
@@ -33,12 +37,11 @@ public struct BudgetPlan: Codable, Equatable, Sendable {
         amount: Agorot = 30_000, period: Period = .week, goals: Goals = Goals(run: 2, strength: 1),
         isByDistance: Bool = true, runKilometers: Int = 5
     ) {
-        self.amount = period.clamp(amount)
         self.period = period
         self.goals = goals
         self.isByDistance = isByDistance
         self.runKilometers = Self.clamp(runKilometers)
-        divide()
+        setAmount(amount)
     }
 
     /// The budget that fits amounts chosen one by one, before there was a budget.
@@ -49,10 +52,14 @@ public struct BudgetPlan: Codable, Equatable, Sendable {
         case .fixed(let amount): run = amount; isByDistance = false
         case .perKilometer(let amount): run = amount * runKilometers
         }
-        amount = period.clamp(goals.run * run + goals.strength * pay.strength)
-        if run > 0, pay.strength > 0, run != pay.strength { ratio = Ratio(run: run, strength: pay.strength) }
-        divide()
+        // Without goals there is nothing to divide, and the amounts stay as they were.
+        (self.run, strength) = (run, pay.strength)
+        if run > 0, strength > 0, run != strength { ratio = Ratio(run: run, strength: strength) }
+        setAmount(weeklyTotal)
     }
+
+    /// The budget for the chosen period.
+    public var amount: Agorot { period == .week ? weekAmount : monthAmount }
 
     /// What a kilometer is worth.
     public var kilometer: Agorot { run / runKilometers }
@@ -67,22 +74,36 @@ public struct BudgetPlan: Codable, Equatable, Sendable {
 
     public var isSuggestion: Bool { ratio == nil }
 
-    /// One amount can grow only when there is another one to take from.
-    public var canAdjust: Bool { goals.run > 0 && goals.strength > 0 }
+    /// One amount can change only when another one takes the difference, and is still worth something.
+    public var canAdjust: Bool {
+        goals.run > 0 && goals.strength > 0 && goals.run * runUnit + goals.strength * Self.shekel <= weeklyBudget
+    }
+
+    public var runRange: ClosedRange<Agorot> {
+        Self.range(unit: runUnit, count: goals.run, budget: weeklyBudget - goals.strength * Self.shekel)
+    }
+
+    public var strengthRange: ClosedRange<Agorot> {
+        Self.range(unit: Self.shekel, count: goals.strength, budget: weeklyBudget - goals.run * runUnit)
+    }
 
     // MARK: Changes. The amounts follow, in the ratio the user chose.
 
     public mutating func setAmount(_ amount: Agorot) {
-        self.amount = period.clamp(amount)
+        switch period {
+        case .week:
+            weekAmount = Period.week.clamp(amount)
+            monthAmount = Period.month.round(weekAmount * 13 / 3)
+        case .month:
+            monthAmount = Period.month.clamp(amount)
+            weekAmount = Period.week.round(monthAmount * 3 / 13)
+        }
         divide()
     }
 
-    /// Keeps about the same budget for a week, as a round number.
     public mutating func setPeriod(_ period: Period) {
-        guard period != self.period else { return }
-        let exact = period == .week ? weeklyBudget : amount * 13 / 3
         self.period = period
-        setAmount((exact + period.step / 2) / period.step * period.step)
+        divide()
     }
 
     public mutating func setGoals(_ goals: Goals) {
@@ -103,28 +124,29 @@ public struct BudgetPlan: Codable, Equatable, Sendable {
     /// Strength workouts get what is left of the budget.
     public mutating func setRun(_ amount: Agorot) {
         guard canAdjust else { return }
-        let most = (weeklyBudget - goals.strength * Self.shekel) / goals.run
-        let value = min(most, amount) / runUnit * runUnit
-        guard value >= runUnit else { return }
-        run = value
+        run = min(runRange.upperBound, max(runRange.lowerBound, amount / runUnit * runUnit))
         strength = (weeklyBudget - goals.run * run) / goals.strength / Self.shekel * Self.shekel
-        ratio = Ratio(run: run, strength: strength)
+        keepRatio()
     }
 
     /// Runs get what is left of the budget.
     public mutating func setStrength(_ amount: Agorot) {
         guard canAdjust else { return }
-        let most = (weeklyBudget - goals.run * runUnit) / goals.strength
-        let value = min(most, amount) / Self.shekel * Self.shekel
-        guard value >= Self.shekel else { return }
-        strength = value
+        strength = min(strengthRange.upperBound, max(strengthRange.lowerBound, amount / Self.shekel * Self.shekel))
         run = (weeklyBudget - goals.strength * strength) / goals.run / runUnit * runUnit
-        ratio = Ratio(run: run, strength: strength)
+        keepRatio()
     }
 
     public mutating func useSuggestion() {
         ratio = nil
         divide()
+    }
+
+    /// Amounts that were changed back to the suggestion are a suggestion again.
+    private mutating func keepRatio() {
+        var suggested = self
+        suggested.useSuggestion()
+        ratio = run == suggested.run && strength == suggested.strength ? nil : Ratio(run: run, strength: strength)
     }
 
     // MARK: Dividing
@@ -153,6 +175,10 @@ public struct BudgetPlan: Codable, Equatable, Sendable {
         guard let best = options.min(by: { $0.miss < $1.miss }) else { return }
         run = best.run
         strength = best.strength
+    }
+
+    private static func range(unit: Agorot, count: Int, budget: Agorot) -> ClosedRange<Agorot> {
+        unit...max(unit, budget / max(1, count) / unit * unit)
     }
 
     private static func clamp(_ kilometers: Int) -> Int {

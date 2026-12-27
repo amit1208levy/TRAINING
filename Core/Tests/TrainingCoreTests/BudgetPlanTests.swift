@@ -34,7 +34,6 @@ final class BudgetPlanTests: XCTestCase {
         XCTAssertEqual(plan(20_000, run: 0, strength: 3).strength, 6600)
         XCTAssertEqual(amounts(plan(strength: 0)), [15_000, 15_000], "a kind without a goal is worth the same as the other")
         XCTAssertEqual(amounts(plan(run: 0)), [30_000, 30_000])
-        XCTAssertFalse(plan(strength: 0).canAdjust)
     }
 
     func testNoGoalsKeepTheLastAmounts() {
@@ -76,6 +75,14 @@ final class BudgetPlanTests: XCTestCase {
         XCTAssertEqual(p, plan(strength: 2))
     }
 
+    func testChangingBackToTheSuggestion() {
+        var p = plan(10_000)
+        p.setRun(p.run + 500)
+        XCTAssertEqual(amounts(p), [3800, 2400])
+        p.setRun(p.run - 500)
+        XCTAssertEqual(p, plan(10_000), "33 and 34 ₪, as the app suggested")
+    }
+
     func testChosenRatioIsKept() {
         var p = plan(strength: 2)
         p.setRun(10_000)
@@ -92,16 +99,25 @@ final class BudgetPlanTests: XCTestCase {
 
     func testAdjustingStopsBeforeTheOtherIsWorthNothing() {
         var p = plan()
+        XCTAssertEqual(p.runRange, 100...14_900)
+        XCTAssertEqual(p.strengthRange, 100...29_800)
         p.setRun(1_000_000)
         XCTAssertEqual(amounts(p), [14_900, 200])
         p.setRun(0)
-        XCTAssertEqual(amounts(p), [14_900, 200], "a workout is always worth something")
-        p.setStrength(1_000_000)
         XCTAssertEqual(amounts(p), [100, 29_800])
+        p.setStrength(0)
+        XCTAssertEqual(amounts(p), [14_900, 100])
+        XCTAssertEqual(plan(byDistance: true).runRange, 250...14_750, "between half a shekel and 29.5 ₪ for a kilometer")
+    }
 
-        var onlyRuns = plan(strength: 0)
-        onlyRuns.setRun(100)
-        XCTAssertEqual(onlyRuns, plan(strength: 0))
+    func testNothingToAdjust() {
+        for var p in [plan(strength: 0), plan(run: 0), plan(5000, run: 14, byDistance: true, kilometers: 42)] {
+            let before = p
+            XCTAssertFalse(p.canAdjust)
+            p.setRun(p.runRange.upperBound)
+            p.setStrength(p.strengthRange.upperBound)
+            XCTAssertEqual(p, before)
+        }
     }
 
     // MARK: Weekly and monthly
@@ -121,6 +137,19 @@ final class BudgetPlanTests: XCTestCase {
         XCTAssertEqual(p.amount, 28_000)
     }
 
+    func testLookingAtTheOtherPeriodChangesNothing() {
+        for period in BudgetPlan.Period.allCases {
+            for amount in stride(from: period.allowed.lowerBound, through: period.allowed.upperBound, by: period.step) {
+                var p = plan(amount, period)
+                p.setPeriod(period == .week ? .month : .week)
+                XCTAssertTrue(p.period.allowed.contains(p.amount))
+                XCTAssertEqual(p.amount % p.period.step, 0)
+                p.setPeriod(period)
+                XCTAssertEqual(p, plan(amount, period))
+            }
+        }
+    }
+
     func testAYearOfWeeksFitsAYearOfMonths() {
         for amount in stride(from: 20_000, through: 430_000, by: 5000) {
             XCTAssertLessThanOrEqual(plan(amount, .month).weeklyTotal * 52, amount * 12)
@@ -132,10 +161,8 @@ final class BudgetPlanTests: XCTestCase {
         XCTAssertEqual(plan(9_000_000, .month).amount, 430_000)
         XCTAssertEqual(plan(kilometers: 0).runKilometers, 1)
         for period in BudgetPlan.Period.allCases {
-            var p = plan(period.allowed.upperBound, period, run: 1, strength: 0)
+            let p = plan(period.allowed.upperBound, period, run: 1, strength: 0)
             XCTAssertEqual(p.pay.run, .fixed(p.run), "the ledger pays all of it")
-            p.setPeriod(period == .week ? .month : .week)
-            XCTAssertTrue(p.period.allowed.contains(p.amount))
         }
     }
 
@@ -172,6 +199,7 @@ final class BudgetPlanTests: XCTestCase {
         XCTAssertEqual(BudgetPlan(goals: Goals(run: 3, strength: 0), pay: fixed).pay, fixed)
         XCTAssertTrue(BudgetPlan(goals: Goals(run: 3, strength: 0), pay: fixed).isSuggestion)
         XCTAssertEqual(BudgetPlan(goals: Goals(run: 0, strength: 0), pay: before).amount, 5000)
+        XCTAssertEqual(BudgetPlan(goals: Goals(run: 0, strength: 0), pay: before).pay, before)
     }
 
     func testSavingAndOpening() throws {
