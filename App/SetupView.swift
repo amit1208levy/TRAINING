@@ -34,11 +34,27 @@ struct SetupView: View {
             .padding(.bottom, 16)
         }
         .scrollIndicators(.hidden)
+        .safeAreaInset(edge: .top, spacing: 0) { clockCover }
         .background(Palette.page)
         .bottomButton {
             MainButton("התחלה", icon: "chevron.forward") { store.start(plan: plan) }
                 .rise(0.36)
         }
+    }
+
+    /// The page behind the clock, so what scrolls up fades out before it gets there.
+    private var clockCover: some View {
+        Color.clear
+            .frame(height: 0)
+            .background {
+                LinearGradient(
+                    stops: [.init(color: Palette.page, location: 0.75), .init(color: Palette.page.opacity(0), location: 1)],
+                    startPoint: .top, endPoint: .bottom
+                )
+                .padding(.bottom, -20)
+                .ignoresSafeArea(edges: .top)
+            }
+            .allowsHitTesting(false)
     }
 }
 

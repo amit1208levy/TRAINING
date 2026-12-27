@@ -23,6 +23,8 @@ enum Palette {
     static let bronze = Color(hex: 0x261F17)
     static let payCard = Color(hex: 0x1E1A15)
     static let payRaised = Color(hex: 0x2B2620)
+    /// Over the card, behind the option that is chosen.
+    static let chosen = Color(hex: 0xE2BC78, opacity: 0.1)
 
     // Text and marks.
     static let ink = Color(hex: 0xF5EFE6)

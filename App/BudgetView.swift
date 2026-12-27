@@ -44,7 +44,7 @@ struct BudgetSections: View {
         let start = plan.isByDistance && plan.goals.run > 0 ? "עם ריצות של \(plan.runKilometers) ק״מ" : "כשמשלימים את היעדים"
         let isAll = plan.period == .month || plan.weeklyTotal == plan.weeklyBudget
         let sum = shekels(plan.weeklyTotal) + (isAll ? "" : " מתוך \(shekels(plan.weeklyBudget))")
-        return "\(start) מרוויחים \(sum) בשבוע. אימון נוסף מזכה פי 1.5, מעבר לתקציב."
+        return "\(start) מרוויחים \(sum) בשבוע. אימון נוסף מזכה פי\u{A0}1.5, מעבר לתקציב."
     }
 
     var body: some View {
@@ -146,9 +146,14 @@ struct BudgetSections: View {
                     }
                 }
                 RowDivider()
-                ChoiceRow(title: "סכום אחר", isOn: plan.hasOwnAmounts) { plan.useOwnAmounts() }
+                VStack(spacing: 0) {
+                    ChoiceRow(title: "סכום אחר", isOn: plan.hasOwnAmounts, hasTint: false) { plan.useOwnAmounts() }
+                    if plan.hasOwnAmounts { amounts }
+                }
+                .background(plan.hasOwnAmounts ? Palette.chosen : Color.clear)
+            } else {
+                amounts
             }
-            if plan.hasOwnAmounts || !plan.isShared { amounts }
         }
         .card(Palette.payCard, edge: Palette.gold.opacity(0.12))
         .clipShape(.rect(cornerRadius: 22))
@@ -182,7 +187,6 @@ struct BudgetSections: View {
         }
         .padding(.leading, 16)
         .padding(.trailing, 12)
-        .background(plan.isShared ? Palette.gold.opacity(0.1) : Color.clear)
     }
 
     private func row(_ title: String, _ amount: Agorot) -> some View {

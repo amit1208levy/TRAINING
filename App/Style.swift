@@ -448,6 +448,8 @@ struct PillPicker<Value: Hashable>: View {
 struct ChoiceRow<Details: View>: View {
     let title: String
     let isOn: Bool
+    /// Off when the row is the top of a larger part that is tinted as one.
+    var hasTint = true
     let choose: () -> Void
     @ViewBuilder let details: Details
 
@@ -482,7 +484,7 @@ struct ChoiceRow<Details: View>: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .frame(minHeight: 54)
-            .background(isOn ? Palette.gold.opacity(0.1) : Color.clear)
+            .background(isOn && hasTint ? Palette.chosen : Color.clear)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -492,8 +494,8 @@ struct ChoiceRow<Details: View>: View {
 }
 
 extension ChoiceRow where Details == EmptyView {
-    init(title: String, isOn: Bool, choose: @escaping () -> Void) {
-        self.init(title: title, isOn: isOn, choose: choose) { EmptyView() }
+    init(title: String, isOn: Bool, hasTint: Bool = true, choose: @escaping () -> Void) {
+        self.init(title: title, isOn: isOn, hasTint: hasTint, choose: choose) { EmptyView() }
     }
 }
 
