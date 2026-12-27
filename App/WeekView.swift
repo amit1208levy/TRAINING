@@ -80,6 +80,7 @@ struct WeekView: View {
             Text("הרווחת ב\(weeks.month(now))")
                 .font(.caption)
                 .foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
