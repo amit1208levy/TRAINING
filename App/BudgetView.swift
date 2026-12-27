@@ -1,8 +1,8 @@
 import SwiftUI
 import TrainingCore
 
-/// The sections of the budget screen: the budget, the week's goals, and what the
-/// app suggests each workout is worth. They go inside a form.
+/// The sections of the budget screen: the budget, the week's goals, and the ways
+/// to divide it that the app suggests. They go inside a form.
 struct BudgetSections: View {
     @Binding var plan: BudgetPlan
 
@@ -42,52 +42,98 @@ struct BudgetSections: View {
         Section("יעד שבועי") {
             GoalRows(goals: Binding { plan.goals } set: { plan.setGoals($0) })
         }
-        Section {
-            if hasGoals {
-                BudgetBar(plan: plan)
-                Picker("איך מחשבים את הסכום לריצה", selection: Binding { plan.isByDistance } set: { plan.setByDistance($0) }) {
-                    Text("סכום קבוע").tag(false)
-                    Text("לפי מרחק").tag(true)
+        Section("הסכום לריצה") {
+            Picker("איך מחשבים את הסכום לריצה", selection: Binding { plan.isByDistance } set: { plan.setByDistance($0) }) {
+                Text("סכום קבוע").tag(false)
+                Text("לפי מרחק").tag(true)
+            }
+            .pickerStyle(.segmented)
+            if plan.isByDistance {
+                Stepper(value: Binding { plan.runKilometers } set: { plan.setRunKilometers($0) }, in: BudgetPlan.allowedRunKilometers) {
+                    row("אורך ריצה רגילה") { Text(verbatim: "\(plan.runKilometers) ק״מ").foregroundStyle(.secondary) }
                 }
-                .pickerStyle(.segmented)
+            }
+        }
+        Section {
+            if plan.isShared {
+                question
+                ForEach(plan.suggestions, id: \.split) { suggestion in
+                    choice(isOn: plan.isUsing(suggestion)) { plan = suggestion } label: {
+                        Text(suggestion.split.title)
+                        BudgetBar(plan: suggestion)
+                        BudgetAmounts(plan: suggestion)
+                    }
+                }
+                choice(isOn: plan.hasOwnAmounts) { plan.useOwnAmounts() } label: { Text("סכום אחר") }
+            }
+            if !hasGoals {
+                Text("בוחרים לפחות אימון אחד בשבוע, ואז יופיעו כאן הצעות.")
+            } else if plan.hasOwnAmounts || !plan.isShared {
                 amounts
-            } else {
-                Text("בוחרים לפחות אימון אחד בשבוע, ואז תופיע כאן הצעה.")
             }
         } header: {
-            HStack {
-                Text(plan.isSuggestion ? "הצעה לחלוקה" : "החלוקה שלך")
-                Spacer()
-                if !plan.isSuggestion {
-                    Button("חזרה להצעה") { plan.useSuggestion() }
-                        .font(.footnote.weight(.semibold))
-                }
-            }
+            Text(hasGoals && !plan.isShared ? "כמה שווה אימון" : "הצעות לחלוקה")
         } footer: {
             Text(note)
         }
     }
 
-    /// Changing one amount changes the other, so the total stays within the budget.
-    @ViewBuilder private var amounts: some View {
-        let run = Binding { plan.run } set: { plan.setRun($0) }
-        if plan.isByDistance {
-            let length = plan.runKilometers
-            Stepper(value: Binding { length } set: { plan.setRunKilometers($0) }, in: BudgetPlan.allowedRunKilometers) {
-                row("אורך ריצה רגילה") { Text(verbatim: "\(length) ק״מ").foregroundStyle(.secondary) }
+    private var question: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("מה שווה לך יותר?")
+            Picker("מה שווה לך יותר?", selection: Binding { plan.preferred } set: { plan.prefer($0) }) {
+                Text("ריצה").tag(WorkoutKind?.some(.run))
+                Text("אותו דבר").tag(WorkoutKind?.none)
+                Text("כוח").tag(WorkoutKind?.some(.strength))
             }
-            row("ריצה של \(length) ק״מ", plan.run)
-            // Half a shekel for a kilometer at a time.
-            Stepper(value: run, in: plan.runRange, step: 50 * length) { row("קילומטר", plan.kilometer) }
-                .disabled(!plan.canAdjust)
+            .pickerStyle(.segmented)
+        }
+        .padding(.vertical, 4)
+    }
+
+    /// One of the ways to divide the budget, with a mark on the one in use.
+    private func choice(isOn: Bool, action: @escaping () -> Void, @ViewBuilder label: () -> some View) -> some View {
+        Button {
+            withAnimation(.snappy) { action() }
+        } label: {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 8) { label() }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                    .font(.title2)
+                    .foregroundStyle(isOn ? .primary : .tertiary)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    /// The amounts one by one. Changing one changes the other, so the total stays within the budget.
+    @ViewBuilder private var amounts: some View {
+        if plan.isByDistance {
+            row("ריצה של \(plan.runKilometers) ק״מ", plan.run)
+        }
+        stepper(plan.isByDistance ? "קילומטר" : "ריצה", plan.isByDistance ? plan.kilometer : plan.run, at: plan.run, in: plan.runRange) {
+            plan.stepRun(up: $0)
+        }
+        stepper("אימון כוח", plan.strength, at: plan.strength, in: plan.strengthRange) { plan.stepStrength(up: $0) }
+    }
+
+    /// Without a goal for the other kind there is nothing to take the difference, and the amount only shows.
+    @ViewBuilder private func stepper(
+        _ title: String, _ amount: Agorot, at value: Agorot, in range: ClosedRange<Agorot>, step: @escaping (_ up: Bool) -> Void
+    ) -> some View {
+        if plan.isShared {
+            Stepper(
+                label: { row(title, amount) },
+                onIncrement: value < range.upperBound ? { step(true) } : nil,
+                onDecrement: value > range.lowerBound ? { step(false) } : nil
+            )
         } else {
-            Stepper(value: run, in: plan.runRange, step: 500) { row("ריצה", plan.run) }
-                .disabled(!plan.canAdjust)
+            row(title, amount)
         }
-        Stepper(value: Binding { plan.strength } set: { plan.setStrength($0) }, in: plan.strengthRange, step: 500) {
-            row("אימון כוח", plan.strength)
-        }
-        .disabled(!plan.canAdjust)
     }
 
     private func row(_ title: String, _ amount: Agorot) -> some View {
@@ -103,66 +149,83 @@ struct BudgetSections: View {
     }
 }
 
-/// The week's budget, cut into one piece for each workout.
+private extension BudgetPlan.Split {
+    var title: String {
+        switch self {
+        case .even: "אותו סכום לכל אימון"
+        case .halves: "חצי לריצות, חצי לכוח"
+        case .little: "קצת יותר"
+        case .more: "יותר"
+        case .much: "הרבה יותר"
+        }
+    }
+}
+
+private extension WorkoutKind {
+    var color: Color { self == .run ? .primary : Color(.systemGray) }
+}
+
+/// The week's budget as a thin bar, cut into one piece for each workout.
 private struct BudgetBar: View {
     private static let gap: CGFloat = 2
 
     let plan: BudgetPlan
 
-    @ScaledMetric(relativeTo: .callout) private var height = 44.0
-
-    private var kinds: [WorkoutKind] { WorkoutKind.allCases.filter { plan.goals[$0] > 0 } }
+    @ScaledMetric(relativeTo: .footnote) private var height = 10.0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            GeometryReader { area in
-                let count = plan.goals.run + plan.goals.strength
-                let point = max(0, area.size.width - Self.gap * CGFloat(count - 1)) / CGFloat(max(1, plan.weeklyTotal))
-                HStack(spacing: Self.gap) {
-                    ForEach(kinds, id: \.self) { kind in
-                        ForEach(0..<plan.goals[kind], id: \.self) { _ in
-                            piece(kind).frame(width: point * CGFloat(amount(kind)))
-                        }
+        GeometryReader { area in
+            let count = plan.goals.run + plan.goals.strength
+            let point = max(0, area.size.width - Self.gap * CGFloat(count - 1)) / CGFloat(max(1, plan.weeklyTotal))
+            HStack(spacing: Self.gap) {
+                ForEach(WorkoutKind.allCases, id: \.self) { kind in
+                    ForEach(0..<plan.goals[kind], id: \.self) { _ in
+                        kind.color.frame(width: point * CGFloat(kind == .run ? plan.run : plan.strength))
                     }
                 }
             }
-            .frame(height: height)
-            .clipShape(.rect(cornerRadius: 12))
-            HStack(spacing: 16) {
-                ForEach(kinds, id: \.self) { kind in
-                    HStack(spacing: 6) {
-                        color(kind)
-                            .frame(width: 10, height: 10)
-                            .clipShape(.rect(cornerRadius: 3))
-                        Text(kind.title)
-                    }
+        }
+        .frame(height: height)
+        .clipShape(.capsule)
+        .accessibilityHidden(true)
+    }
+}
+
+/// What a run, a kilometer and a strength workout are worth. Side by side, or
+/// one below the other when the text is large.
+private struct BudgetAmounts: View {
+    let plan: BudgetPlan
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { columns }
+            VStack(alignment: .leading, spacing: 6) { columns }
+        }
+    }
+
+    @ViewBuilder private var columns: some View {
+        column("ריצה", plan.run, .run)
+        if plan.isByDistance { column("קילומטר", plan.kilometer) }
+        column("כוח", plan.strength, .strength)
+    }
+
+    private func column(_ title: String, _ amount: Agorot, _ kind: WorkoutKind? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 5) {
+                if let kind {
+                    kind.color
+                        .frame(width: 9, height: 9)
+                        .clipShape(.rect(cornerRadius: 3))
                 }
+                Text(title)
             }
             .font(.footnote)
             .foregroundStyle(.secondary)
+            Text(shekels(amount))
+                .fontWeight(.semibold)
         }
-        .padding(.vertical, 6)
-        .animation(.snappy, value: plan)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("התקציב השבועי מתחלק: " + kinds.map { "\($0.title) \(plan.goals.text(for: $0)), \(shekels(amount($0)))" }.joined(separator: ". "))
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
-
-    /// The amount is left out of a piece that is too narrow for it.
-    private func piece(_ kind: WorkoutKind) -> some View {
-        color(kind)
-            .overlay {
-                ViewThatFits(in: .horizontal) {
-                    Text(shekels(amount(kind)))
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(Color(.systemBackground))
-                        .lineLimit(1)
-                        .padding(.horizontal, 4)
-                    Color.clear
-                }
-            }
-    }
-
-    private func amount(_ kind: WorkoutKind) -> Agorot { kind == .run ? plan.run : plan.strength }
-
-    private func color(_ kind: WorkoutKind) -> Color { kind == .run ? .primary : .primary.opacity(0.6) }
 }
