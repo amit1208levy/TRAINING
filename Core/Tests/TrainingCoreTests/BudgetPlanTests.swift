@@ -292,6 +292,16 @@ final class BudgetPlanTests: XCTestCase {
         }
     }
 
+    func testBudgetStepsToRoundAmounts() {
+        for (amount, period, less, more) in [(9500, .week, 9000, 10_000), (30_000, .week, 29_000, 31_000), (5000, .week, 5000, 6000),
+                                             (122_000, .month, 120_000, 125_000)] as [(Agorot, BudgetPlan.Period, Agorot, Agorot)] {
+            var up = plan(amount, period), down = up
+            up.stepAmount(up: true)
+            down.stepAmount(up: false)
+            XCTAssertEqual([down.amount, up.amount], [less, more])
+        }
+    }
+
     // MARK: With the ledger
 
     func testAWeekThatMeetsTheGoalsEarnsTheBudget() throws {

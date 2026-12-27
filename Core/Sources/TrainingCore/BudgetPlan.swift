@@ -6,7 +6,7 @@ public struct BudgetPlan: Codable, Equatable, Sendable {
 
         /// At most what a week with a single workout can pay for it.
         public var allowed: ClosedRange<Agorot> { self == .week ? 5000...PayRules.allowed.upperBound : 20_000...430_000 }
-        public var step: Agorot { self == .week ? 1000 : 5000 }
+        var step: Agorot { self == .week ? 1000 : 5000 }
 
         fileprivate func clamp(_ amount: Agorot) -> Agorot { min(allowed.upperBound, max(allowed.lowerBound, amount)) }
         fileprivate func round(_ amount: Agorot) -> Agorot { clamp((amount + step / 2) / step * step) }
@@ -123,6 +123,9 @@ public struct BudgetPlan: Codable, Equatable, Sendable {
         }
         divide()
     }
+
+    /// To the next round amount: 10 ₪ for a week, 50 ₪ for a month.
+    public mutating func stepAmount(up: Bool) { setAmount(Self.next(amount, step: period.step, up: up)) }
 
     public mutating func setPeriod(_ period: Period) {
         self.period = period
