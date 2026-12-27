@@ -163,6 +163,9 @@ public struct Ledger: Codable, Equatable, Sendable {
     @discardableResult
     public mutating func setAmount(_ amount: Agorot, forExpense id: UUID) -> Bool {
         guard (0...Expense.maxAmount).contains(amount), let index = expenses.firstIndex(where: { $0.id == id }) else { return false }
+        if expenses[index].typedAmount == nil, expenses[index].amount != amount {
+            expenses[index].typedAmount = expenses[index].amount == nil ? .added : .corrected
+        }
         expenses[index].amount = amount
         return true
     }

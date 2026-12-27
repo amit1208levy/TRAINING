@@ -188,6 +188,21 @@ final class LedgerTests: XCTestCase {
         XCTAssertEqual(l.summary(now: at(25)).expenses.first?.amount, 0, "corrected, so it no longer waits")
     }
 
+    func testTypedAmountIsMarked() {
+        var l = ledger()
+        let missing = pay(nil, at(24)), wrong = pay(500, at(24)), untouched = pay(700, at(24))
+        for expense in [missing, wrong, untouched] { l.add(expense) }
+        l.setAmount(-1, forExpense: wrong.id)
+        l.setAmount(500, forExpense: wrong.id)
+        XCTAssertEqual(l.expenses.map(\.typedAmount), [nil, nil, nil], "nothing changed yet")
+
+        for amount in [900, 0, 1200] {
+            l.setAmount(amount, forExpense: missing.id)
+            l.setAmount(amount, forExpense: wrong.id)
+            XCTAssertEqual(l.expenses.map(\.typedAmount), [.added, .corrected, nil])
+        }
+    }
+
     func testPaymentFromShortcuts() {
         let paid = Expense(paidAt: at(20), merchant: "  קפה הפינה ", amountText: "\u{200F}12.90 \u{200F}₪")
         XCTAssertEqual(paid.merchant, "קפה הפינה")

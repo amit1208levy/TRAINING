@@ -184,9 +184,15 @@ struct ExpensesView: View {
     private func details(of expense: Expense) -> String {
         let isOlder = expense.paidAt < summary.weekStart
         let day = isOlder ? weeks.fullDay(expense.paidAt) : weeks.weekday(expense.paidAt)
-        if expense.amount == 0 { return "\(day), לא נספר" }
-        if expense.amount != nil { return day }
-        return "\(day), " + (expense.unreadAmount.map { "התקבל \($0)" } ?? "בלי סכום")
+        guard let amount = expense.amount else {
+            return "\(day), " + (expense.unreadAmount.map { "התקבל \($0)" } ?? "בלי סכום")
+        }
+        if amount == 0 { return "\(day), לא נספר" }
+        return switch expense.typedAmount {
+        case .added: "\(day), נוסף ידנית"
+        case .corrected: "\(day), תוקן ידנית"
+        case nil: day
+        }
     }
 
     private func form(for expense: Expense) -> some View {
