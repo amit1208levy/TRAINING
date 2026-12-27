@@ -1,38 +1,85 @@
 import SwiftUI
 import TrainingCore
 
-// MARK: - Surfaces
+/// The spaces of the design: this one at the sides of every screen, and between
+/// things 8 or a multiple of it.
+enum Metrics {
+    static let margin: CGFloat = 24
+}
+
+// MARK: - Glass
+
+extension EnvironmentValues {
+    /// Set over the sharp picture of the road, where glass has to blur what is
+    /// behind it. The picture behind the other screens is soft already.
+    var isOverRoad: Bool {
+        get { self[IsOverRoad.self] }
+        set { self[IsOverRoad.self] = newValue }
+    }
+}
+
+private struct IsOverRoad: EnvironmentKey {
+    static let defaultValue = false
+}
 
 extension View {
-    /// A card: a dark tone with a thin light edge.
-    func card(_ fill: Color = Palette.card, edge: Color = Palette.line, radius: CGFloat = 22) -> some View {
+    /// A layer of dark glass with a thin light along its edge.
+    func glass<Outline: InsettableShape>(in outline: Outline) -> some View {
+        modifier(Glazed(outline: outline))
+    }
+
+    /// A card of glass, as wide as it can be.
+    func card() -> some View {
         frame(maxWidth: .infinity, alignment: .leading)
-            .background(fill, in: .rect(cornerRadius: radius))
-            .overlay { RoundedRectangle(cornerRadius: radius).strokeBorder(edge, lineWidth: 1) }
+            .glass(in: .rect(cornerRadius: 24))
     }
+}
 
-    /// The card that holds the main amount of a screen, with a gold edge and a
-    /// light that passes over it now and then.
-    func hero(radius: CGFloat = 24) -> some View {
-        background(Palette.hero, in: .rect(cornerRadius: radius))
-            .overlay { Sheen().clipShape(.rect(cornerRadius: radius)) }
-            .overlay { RoundedRectangle(cornerRadius: radius).strokeBorder(Palette.goldLine, lineWidth: 1) }
+private struct Glazed<Outline: InsettableShape>: ViewModifier {
+    let outline: Outline
+
+    @Environment(\.isOverRoad) private var isOverRoad
+    @Environment(\.accessibilityReduceTransparency) private var isSolid
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                if isSolid {
+                    outline.fill(Palette.solid)
+                } else {
+                    ZStack {
+                        if isOverRoad { outline.fill(.ultraThinMaterial) }
+                        outline.fill(Palette.glass)
+                    }
+                }
+            }
+            .overlay {
+                outline
+                    .strokeBorder(Palette.glassEdge, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
     }
+}
 
-    /// Leaves room for the bar at the bottom, so it never hides the end of a screen.
-    func bottomBarInset() -> some View {
-        safeAreaInset(edge: .bottom) {
-            Color.clear.frame(height: BottomBar.height + BottomBar.margin)
-        }
+/// A thin line between the rows of a card.
+struct RowDivider: View {
+    var body: some View {
+        Rectangle()
+            .fill(Palette.line)
+            .frame(height: 1)
+            .accessibilityHidden(true)
     }
+}
 
+// MARK: - The bottom of a screen
+
+extension View {
     /// Puts the main button of a screen at its bottom, over a fade of the page.
     func bottomButton<Button: View>(@ViewBuilder _ button: () -> Button) -> some View {
         safeAreaInset(edge: .bottom, spacing: 0) {
             button()
-                .padding(.horizontal, 20)
-                .padding(.top, 10)
-                .padding(.bottom, 12)
+                .padding(.horizontal, Metrics.margin)
+                .padding(.vertical, 8)
                 .background {
                     BottomFade()
                         .padding(.top, -40)
@@ -46,7 +93,11 @@ extension View {
 struct BottomFade: View {
     var body: some View {
         LinearGradient(
-            stops: [.init(color: Palette.page.opacity(0), location: 0), .init(color: Palette.page.opacity(0.96), location: 0.6)],
+            stops: [
+                .init(color: Palette.page.opacity(0), location: 0),
+                .init(color: Palette.page.opacity(0.96), location: 0.34),
+                .init(color: Palette.page, location: 0.6),
+            ],
             startPoint: .top, endPoint: .bottom
         )
         .allowsHitTesting(false)
@@ -54,85 +105,89 @@ struct BottomFade: View {
     }
 }
 
-/// A thin line between the rows of a card.
-struct RowDivider: View {
-    var inset: CGFloat = 0
-
-    var body: some View {
-        Rectangle()
-            .fill(Palette.ink.opacity(0.06))
-            .frame(height: 1)
-            .padding(.leading, inset)
-            .accessibilityHidden(true)
-    }
-}
-
-/// A wide card with a narrow one beside it. At the largest text sizes the
-/// narrow one goes below, so nothing is cut off.
-struct WithTile<Main: View, Tile: View>: View {
-    private let main: Main
-    private let tile: Tile
-
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .body) private var tileWidth = 112.0
-
-    init(@ViewBuilder main: () -> Main, @ViewBuilder tile: () -> Tile) {
-        self.main = main()
-        self.tile = tile()
-    }
-
-    var body: some View {
-        if typeSize.isAccessibilitySize {
-            VStack(spacing: 10) {
-                main
-                tile
-            }
-        } else {
-            HStack(spacing: 10) {
-                main
-                tile.frame(width: tileWidth)
-            }
-            // Both are as tall as the taller one.
-            .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-}
-
-/// Centers its content, and scrolls when the content is taller than the screen.
-struct CenteredScroll<Content: View>: View {
-    private let content: Content
-
-    init(@ViewBuilder content: () -> Content) {
-        self.content = content()
-    }
-
-    var body: some View {
-        GeometryReader { area in
-            ScrollView {
-                content.frame(maxWidth: .infinity, minHeight: area.size.height)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-        }
-    }
-}
-
 // MARK: - Text
 
-/// The small gold title above a group of cards.
-struct SectionLabel: View {
-    private let title: LocalizedStringKey
-
-    init(_ title: LocalizedStringKey) {
-        self.title = title
-    }
+/// The top of a main screen: its state with a small text beside it, and below
+/// them the one large number.
+struct ScreenHeader: View {
+    let state: StatePill
+    /// The dates of the week, or the version of the app.
+    let side: String
+    let title: String
+    let amount: Agorot
+    var color = Palette.bright
 
     var body: some View {
-        Text(title)
-            .font(.caption.weight(.semibold))
-            .tracking(1)
-            .foregroundStyle(Palette.label)
-            .padding(.horizontal, 4)
+        VStack(alignment: .leading, spacing: 0) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) {
+                    state.fixedSize()
+                    Spacer(minLength: 0)
+                    sideText.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    state
+                    sideText
+                }
+            }
+            .rise()
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title)
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(Palette.ink)
+                    .rise(0.08)
+                BigAmount(amount: amount, color: color)
+                    .rise(0.14)
+            }
+            .padding(.top, 16)
+            .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onSky()
+    }
+
+    private var sideText: some View {
+        Text(side)
+            .font(.footnote)
+            .monospacedDigit()
+            .foregroundStyle(Palette.muted)
+            .lineLimit(1)
+    }
+}
+
+/// A short state in a capsule of glass, with a dot in its color.
+struct StatePill: View {
+    let text: String
+    let tone: Color
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(tone)
+                .frame(width: 8, height: 8)
+                .shadow(color: tone, radius: 6)
+            Text(text)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Palette.ink)
+                .contentTransition(.opacity)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+        .frame(minHeight: 32)
+        .glass(in: .capsule)
+        .animation(.easeInOut(duration: 0.6), value: text)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension StatePill {
+    /// Whether payments arrive from Apple Pay.
+    init(isApplePayConnected: Bool) {
+        self.init(
+            text: isApplePayConnected ? "מחובר ל-Apple Pay" : "לא מחובר ל-Apple Pay",
+            tone: isApplePayConnected ? Palette.sageDeep : Palette.muted
+        )
     }
 }
 
@@ -148,7 +203,10 @@ struct TitledSection<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(title)
+            Text(title)
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(Palette.ink)
+                .accessibilityAddTraits(.isHeader)
             content
         }
     }
@@ -166,51 +224,98 @@ struct Note: View {
         Text(text)
             .font(.footnote)
             .foregroundStyle(Palette.muted)
-            .padding(.horizontal, 4)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
 
-/// A large amount in the serif font, with a small gold ₪ beside it. It counts
-/// up to its value when it appears, and rolls to the new value when it changes.
+/// A few small facts side by side, or as rows when they don't fit.
+struct Facts: View {
+    struct Fact {
+        let title: String
+        let value: String
+    }
+
+    let facts: [Fact]
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 16) {
+                ForEach(facts.indices, id: \.self) { index in
+                    if index > 0 { Spacer(minLength: 0) }
+                    VStack(alignment: .leading, spacing: 2) {
+                        title(facts[index])
+                        value(facts[index])
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            VStack(spacing: 8) {
+                ForEach(facts.indices, id: \.self) { index in
+                    HStack(spacing: 16) {
+                        title(facts[index])
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        value(facts[index])
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+
+    private func title(_ fact: Fact) -> some View {
+        Text(fact.title)
+            .font(.footnote)
+            .foregroundStyle(Palette.muted)
+    }
+
+    private func value(_ fact: Fact) -> some View {
+        Text(fact.value)
+            .font(.callout.weight(.semibold))
+            .monospacedDigit()
+            .foregroundStyle(Palette.ink)
+            .contentTransition(.numericText())
+            .animation(.snappy, value: fact.value)
+    }
+}
+
+/// The large number of a screen, with a small gold ₪ beside it. It counts up to
+/// its value when it appears, and rolls to the new value when it changes.
 struct BigAmount: View {
     let amount: Agorot
-    var from: Agorot = 0
-    var size: CGFloat = 46
-    var color = Palette.ink
+    var color = Palette.bright
     /// Shows "+" before the amount, for money that is about to be added.
     var plus = false
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            RollingNumber(amount, from: from, plus: plus)
-                .font(.serif(size, relativeTo: .largeTitle))
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            RollingNumber(amount: amount, plus: plus)
+                .font(.huge)
+                .tracking(-1.5)
                 .monospacedDigit()
                 .foregroundStyle(color)
             Text(verbatim: "₪")
-                .font(.serif(size * 0.52, relativeTo: .title2, .regular))
-                .foregroundStyle(Palette.gold)
+                .font(.heading)
+                .foregroundStyle(Palette.goldLight)
+                .shadow(color: Palette.page.opacity(0.4), radius: 3)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.4)
+        // Keeps the number readable where the sky behind it is bright.
+        .shadow(color: Palette.page.opacity(0.6), radius: 14)
+        // The font leaves room above and below its digits.
+        .padding(.vertical, -6)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(plus ? plusShekels(amount) : shekels(amount))
     }
 }
 
 /// A number of shekels, without the ₪, that rolls from one value to another.
-struct RollingNumber: View {
+private struct RollingNumber: View {
     let amount: Agorot
     let plus: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shown: Double
-
-    init(_ amount: Agorot, from start: Agorot = 0, plus: Bool = false) {
-        self.amount = amount
-        self.plus = plus
-        _shown = State(initialValue: Double(start))
-    }
+    @State private var shown = 0.0
 
     var body: some View {
         Rolling(value: shown, fraction: amount % 100 == 0 ? 0 : 2, plus: plus)
@@ -219,7 +324,7 @@ struct RollingNumber: View {
                 withAnimation(.easeOut(duration: 1.2).delay(0.25)) { shown = Double(amount) }
             }
             .onChange(of: amount) {
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.8)) { shown = Double(amount) }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 1.2)) { shown = Double(amount) }
             }
     }
 }
@@ -254,17 +359,14 @@ struct Pressable: ButtonStyle {
 }
 
 /// The main button of a screen: gold, with a light passing over it now and then.
-/// A quiet one is dark, for going back.
 struct MainButton: View {
     private let title: LocalizedStringKey
     private let icon: String?
-    private let isQuiet: Bool
     private let action: () -> Void
 
-    init(_ title: LocalizedStringKey, icon: String? = nil, quiet: Bool = false, action: @escaping () -> Void) {
+    init(_ title: LocalizedStringKey, icon: String? = nil, action: @escaping () -> Void) {
         self.title = title
         self.icon = icon
-        self.isQuiet = quiet
         self.action = action
     }
 
@@ -277,27 +379,39 @@ struct MainButton: View {
                         .accessibilityHidden(true)
                 }
             }
-            .font(.body.weight(.semibold))
-            .foregroundStyle(isQuiet ? Palette.ink : Palette.goldInk)
-            .padding(.horizontal, 20)
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(Palette.goldInk)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 56)
-            .background { surface }
+            .background {
+                Capsule()
+                    .fill(Palette.goldFill)
+                    .overlay { Sheen().clipShape(.capsule) }
+                    .shadow(color: Palette.gold.opacity(0.36), radius: 16, y: 8)
+            }
             .contentShape(.capsule)
         }
         .buttonStyle(Pressable())
     }
+}
 
-    @ViewBuilder private var surface: some View {
-        if isQuiet {
-            Capsule()
-                .fill(Palette.bar)
-                .overlay { Capsule().strokeBorder(Palette.ink.opacity(0.12), lineWidth: 1) }
-        } else {
-            Capsule()
-                .fill(Palette.goldFill)
-                .overlay { Sheen(color: .white.opacity(0.3)).clipShape(.capsule) }
-                .shadow(color: Palette.gold.opacity(0.28), radius: 16, y: 10)
-        }
+/// The look of a smaller button: gold text in a gold outline.
+struct OutlineLabel: View {
+    private let title: LocalizedStringKey
+
+    init(_ title: LocalizedStringKey) {
+        self.title = title
+    }
+
+    var body: some View {
+        Text(title)
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(Palette.goldLight)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 44)
+            .background(Palette.chosen, in: .capsule)
+            .overlay { Capsule().strokeBorder(Palette.goldLine, lineWidth: 1) }
     }
 }
 
@@ -314,23 +428,24 @@ struct StepperRow: View {
     var kind: WorkoutKind?
     /// Money is in gold; counts are quieter.
     var isMoney = false
-    var fill = Palette.raised
     let less: Step
     let more: Step
 
     var body: some View {
-        Stepping(title: title, value: value, fill: fill, less: less, more: more) {
+        Stepping(title: title, value: value, less: less, more: more) {
             if let kind { KindIcon(kind: kind) }
-            Text(title)
-                .font(.callout.weight(.medium))
-                .foregroundStyle(Palette.ink)
-            Spacer(minLength: 4)
-            Text(value)
-                .font(isMoney ? .subheadline.weight(.semibold) : .subheadline)
-                .monospacedDigit()
-                .foregroundStyle(isMoney ? Palette.gold : Palette.muted)
-                .contentTransition(.numericText())
-                .animation(.snappy, value: value)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title)
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(Palette.ink)
+                Text(value)
+                    .font(isMoney ? .callout.weight(.semibold) : .footnote)
+                    .monospacedDigit()
+                    .foregroundStyle(isMoney ? Palette.goldLight : Palette.muted)
+                    .contentTransition(.numericText())
+                    .animation(.snappy, value: value)
+            }
+            Spacer(minLength: 0)
         }
     }
 }
@@ -340,7 +455,6 @@ struct StepperRow: View {
 struct Stepping<Content: View>: View {
     let title: String
     let value: String
-    var fill = Palette.raised
     let less: StepperRow.Step
     let more: StepperRow.Step
     @ViewBuilder let content: Content
@@ -350,9 +464,9 @@ struct Stepping<Content: View>: View {
     var body: some View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-            : AnyLayout(HStackLayout(spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 8))
         layout {
-            HStack(spacing: 10) { content }
+            HStack(spacing: 16) { content }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(title)
                 .accessibilityValue(value)
@@ -365,8 +479,8 @@ struct Stepping<Content: View>: View {
                 }
             buttons
         }
-        .padding(.vertical, 6)
-        .frame(minHeight: 56)
+        .padding(.vertical, 8)
+        .frame(minHeight: 64)
         .sensoryFeedback(.selection, trigger: value)
     }
 
@@ -374,12 +488,12 @@ struct Stepping<Content: View>: View {
         HStack(spacing: 0) {
             button("minus", less)
             Rectangle()
-                .fill(Palette.ink.opacity(0.12))
-                .frame(width: 1, height: 20)
+                .fill(Palette.line)
+                .frame(width: 1, height: 24)
                 .accessibilityHidden(true)
             button("plus", more)
         }
-        .background(fill, in: .capsule)
+        .background(Palette.raised, in: .capsule)
         .overlay { Capsule().strokeBorder(Palette.line, lineWidth: 1) }
         // Holding a button keeps going.
         .buttonRepeatBehavior(.enabled)
@@ -388,12 +502,12 @@ struct Stepping<Content: View>: View {
     private func button(_ icon: String, _ step: StepperRow.Step) -> some View {
         Button(action: step.action) {
             Image(systemName: icon)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 16, weight: .semibold))
                 .frame(width: 44, height: 44)
                 .contentShape(.capsule)
         }
         .buttonStyle(Pressable(scale: 0.88))
-        .foregroundStyle(step.isPossible ? Palette.ink : Palette.muted.opacity(0.45))
+        .foregroundStyle(step.isPossible ? Palette.ink : Palette.ink.opacity(0.3))
         .disabled(!step.isPossible)
         .accessibilityLabel(step.label)
     }
@@ -411,9 +525,9 @@ struct PillPicker<Value: Hashable>: View {
         HStack(spacing: 0) {
             ForEach(options.indices, id: \.self) { option(options[$0].title, options[$0].value) }
         }
-        .padding(3)
+        .padding(4)
         .background(Palette.track, in: .capsule)
-        .overlay { Capsule().strokeBorder(Palette.ink.opacity(0.06), lineWidth: 1) }
+        .overlay { Capsule().strokeBorder(Palette.line, lineWidth: 1) }
         .sensoryFeedback(.selection, trigger: selection)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
@@ -425,15 +539,15 @@ struct PillPicker<Value: Hashable>: View {
             withAnimation(.spring(response: 0.45, dampingFraction: 0.72)) { selection = value }
         } label: {
             Text(title)
-                .font(.subheadline.weight(.semibold))
+                .font(.callout.weight(.semibold))
                 .foregroundStyle(isOn ? Palette.goldInk : Palette.muted)
                 .padding(.horizontal, 8)
-                .frame(maxWidth: .infinity, minHeight: 38)
+                .frame(maxWidth: .infinity, minHeight: 40)
                 .background {
                     if isOn {
                         Capsule()
                             .fill(Palette.goldFill)
-                            .shadow(color: Palette.gold.opacity(0.35), radius: 8, y: 4)
+                            .shadow(color: Palette.gold.opacity(0.36), radius: 8, y: 4)
                             .matchedGeometryEffect(id: "pill", in: pill)
                     }
                 }
@@ -444,7 +558,7 @@ struct PillPicker<Value: Hashable>: View {
     }
 }
 
-/// One of the options in a card, with a gold check mark on the one chosen.
+/// One of the options in a card, tinted and with a gold check mark when it is chosen.
 struct ChoiceRow<Details: View>: View {
     let title: String
     let isOn: Bool
@@ -455,7 +569,7 @@ struct ChoiceRow<Details: View>: View {
         Button {
             withAnimation(.snappy) { choose() }
         } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(title)
                         .font(.callout.weight(isOn ? .semibold : .regular))
@@ -468,21 +582,21 @@ struct ChoiceRow<Details: View>: View {
                         Image(systemName: "checkmark")
                             .font(.system(size: 12, weight: .heavy))
                             .foregroundStyle(Palette.goldInk)
-                            .frame(width: 26, height: 26)
+                            .frame(width: 24, height: 24)
                             .background(Palette.goldFill, in: .circle)
                             .transition(.scale.combined(with: .opacity))
                     } else {
                         Circle()
-                            .strokeBorder(Palette.ink.opacity(0.24), lineWidth: 1.5)
-                            .frame(width: 26, height: 26)
+                            .strokeBorder(Palette.ink.opacity(0.46), lineWidth: 1.5)
+                            .frame(width: 24, height: 24)
                     }
                 }
                 .accessibilityHidden(true)
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .frame(minHeight: 54)
-            .background(isOn ? Palette.gold.opacity(0.1) : Color.clear)
+            .padding(.vertical, 12)
+            .frame(minHeight: 56)
+            .background(isOn ? Palette.chosen : Color.clear, in: .rect(cornerRadius: 16))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -497,72 +611,18 @@ extension ChoiceRow where Details == EmptyView {
     }
 }
 
-// MARK: - Marks
-
-/// The icon of a kind of workout, on a tint of its color.
+/// The icon of a kind of workout, on a light tile.
 struct KindIcon: View {
     let kind: WorkoutKind
-    var size: CGFloat = 30
-    /// A circle unless set.
-    var corner: CGFloat?
 
     var body: some View {
         Image(systemName: kind.icon)
-            .font(.system(size: size * 0.48, weight: .semibold))
+            .font(.system(size: 20, weight: .medium))
+            // The runner runs in the direction of the text.
+            .flipsForRightToLeftLayoutDirection(true)
             .foregroundStyle(kind.tone)
-            .frame(width: size, height: size)
-            .background(kind.tone.opacity(0.15), in: .rect(cornerRadius: corner ?? size / 2))
-            .accessibilityHidden(true)
-    }
-}
-
-/// How much of a goal is done, as a ring that fills up.
-struct GoalRing: View {
-    let done: Int
-    let goal: Int
-    let color: Color
-    let track: Color
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isFilled = false
-
-    private var part: Double { goal > 0 ? min(1, Double(done) / Double(goal)) : 0 }
-
-    var body: some View {
-        ZStack {
-            Circle().stroke(track, lineWidth: 4)
-            Circle()
-                .trim(from: 0, to: isFilled || reduceMotion ? part : 0)
-                .stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            if goal > 0, done >= goal {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(color)
-            }
-        }
-        .frame(width: 36, height: 36)
-        .padding(4)
-        .animation(.snappy, value: part)
-        .onAppear {
-            withAnimation(.spring(response: 1.2, dampingFraction: 0.9).delay(0.45)) { isFilled = true }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-/// A small dot that glows on and off, for something that is connected.
-struct PulseDot: View {
-    var color = Palette.sageRing
-
-    @State private var isDim = false
-
-    var body: some View {
-        Circle()
-            .fill(color)
-            .frame(width: 7, height: 7)
-            .opacity(isDim ? 0.35 : 1)
-            .animateForever(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { isDim = true }
+            .frame(width: 40, height: 40)
+            .background(Palette.raised, in: .rect(cornerRadius: 16))
             .accessibilityHidden(true)
     }
 }
@@ -597,7 +657,7 @@ private struct Rise: ViewModifier {
         let isShown = isUp || reduceMotion
         content
             .opacity(isShown ? 1 : 0)
-            .offset(y: isShown ? 0 : 18)
+            .offset(y: isShown ? 0 : 16)
             .onAppear {
                 withAnimation(.spring(response: 0.7, dampingFraction: 0.85).delay(delay)) { isUp = true }
             }
@@ -635,16 +695,14 @@ private struct Forever: ViewModifier {
     }
 }
 
-/// A soft light that passes over a surface now and then.
-struct Sheen: View {
-    var color = Palette.sheen
-
+/// A soft light that passes over a gold surface now and then.
+private struct Sheen: View {
     @State private var isAcross = false
 
     var body: some View {
         GeometryReader { area in
             let band = max(40, area.size.width * 0.28)
-            LinearGradient(colors: [color.opacity(0), color, color.opacity(0)], startPoint: .leading, endPoint: .trailing)
+            LinearGradient(colors: [Palette.sheen.opacity(0), Palette.sheen, Palette.sheen.opacity(0)], startPoint: .leading, endPoint: .trailing)
                 .frame(width: band, height: area.size.height * 2)
                 .rotationEffect(.degrees(18))
                 .position(x: isAcross ? area.size.width + band : -band, y: area.size.height / 2)

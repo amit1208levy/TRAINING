@@ -150,16 +150,17 @@ final class LedgerTests: XCTestCase {
     // MARK: Goals
 
     func testGoalChangeStartsNextWeek() throws {
-        var l = ledger(run: 2, strength: 0)
+        func budget(run: Int, strength: Int) -> BudgetPlan { BudgetPlan(amount: 8000, goals: Goals(run: run, strength: strength), isByDistance: false) }
+        var l = Ledger(weeks: weeks, plan: budget(run: 2, strength: 0))
         try l.add(run(at(20)), now: at(20, 13))
-        l.setGoals(Goals(run: 1, strength: 0), now: at(21))
+        l.setPlan(budget(run: 1, strength: 0), now: at(21))
         XCTAssertEqual(try l.add(run(at(22)), now: at(22, 13)), 4000, "lowering the goal midweek gives no bonus")
         XCTAssertEqual(l.plan.goals, Goals(run: 1, strength: 0))
         XCTAssertEqual(l.goals(at: at(26, 23, 59)).run, 2)
         XCTAssertEqual(l.goals(at: at(27, 0, 0)).run, 1)
-        l.setGoals(Goals(run: 5, strength: 1), now: at(23))
+        l.setPlan(budget(run: 5, strength: 1), now: at(23))
         XCTAssertEqual(l.goals(at: at(27)), Goals(run: 5, strength: 1), "the last change before the week starts wins")
-        l.setGoals(Goals(run: 2, strength: 0), now: at(24))
+        l.setPlan(budget(run: 2, strength: 0), now: at(24))
         XCTAssertEqual(l.goalChanges.count, 1, "changing back leaves nothing pending")
     }
 
@@ -192,12 +193,38 @@ final class LedgerTests: XCTestCase {
         XCTAssertFalse(l.changesNextWeek(now: at(29)), "changing back leaves nothing waiting")
     }
 
-    func testFirstBudgetAfterAmountsOneByOne() throws {
-        var l = ledger(pay: byDistance)
-        XCTAssertEqual(l.plan, BudgetPlan(goals: Goals(run: 2, strength: 1), pay: byDistance))
-        l.setPlan(BudgetPlan(), now: at(21))
-        XCTAssertEqual(try l.add(run(at(22)), now: at(22, 13)), 2500)
-        XCTAssertEqual(try l.add(run(at(27)), now: at(27, 13)), 10_000, "20 ₪ for a kilometer")
+    /// On a phone where amounts were chosen one by one, before there were budgets.
+    func testFirstBudgetStartsRightAway() throws {
+        var l = ledger(run: 1, strength: 1, pay: byDistance)
+        XCTAssertEqual(l.plan, BudgetPlan(goals: Goals(run: 1, strength: 1), pay: byDistance))
+        try l.add(run(at(20)), now: at(20, 13))
+        XCTAssertTrue(l.planStartsNow)
+
+        for amount in [40_000, 50_000, 30_000] { l.setPlan(BudgetPlan(amount: amount), now: at(21)) }
+        XCTAssertTrue(l.planStartsNow, "it can be changed until a workout is counted by it")
+        XCTAssertFalse(l.changesNextWeek(now: at(21)))
+        XCTAssertEqual(l.goals(at: at(20, 0)), Goals(run: 2, strength: 1), "this week goes by the new goals")
+        XCTAssertEqual(l.goals(at: at(19)), Goals(run: 1, strength: 1), "the weeks before it don't")
+        XCTAssertEqual(l.summary(now: at(21)).earned, 2500, "a workout from before keeps its amount")
+
+        XCTAssertEqual(try l.add(run(at(22)), now: at(22, 13)), 10_000, "20 ₪ for a kilometer")
+        XCTAssertFalse(l.planStartsNow)
+        l.setPlan(BudgetPlan(amount: 60_000), now: at(23))
+        XCTAssertEqual(l.pay(at: at(23)), BudgetPlan().pay)
+        XCTAssertTrue(l.changesNextWeek(now: at(23)))
+        XCTAssertFalse(l.planStartsNow)
+        XCTAssertFalse(try JSONDecoder().decode(Ledger.self, from: JSONEncoder().encode(l)).planStartsNow)
+        l.setPlan(BudgetPlan(), now: at(28))
+        XCTAssertEqual(l.pay(at: at(28)), BudgetPlan(amount: 60_000).pay, "only the first budget starts midweek, also before a workout")
+    }
+
+    func testFirstBudgetOfANewPhoneCanBeCorrected() throws {
+        var l = Ledger(weeks: weeks, plan: BudgetPlan(amount: 90_000))
+        l.setPlan(BudgetPlan(), now: at(23))
+        XCTAssertEqual(l.pay(at: at(23)), BudgetPlan().pay)
+        XCTAssertEqual(try JSONDecoder().decode(Ledger.self, from: JSONEncoder().encode(l)), l)
+        try l.add(gym(at(24)), now: at(24, 13))
+        XCTAssertFalse(l.planStartsNow)
     }
 
     // MARK: Expenses
@@ -343,7 +370,7 @@ final class LedgerTests: XCTestCase {
 
     func testSavingAndLoading() throws {
         var l = try overspent(.clearAtWeekEnd)
-        l.setGoals(Goals(run: 3, strength: 3), now: at(22))
+        l.setGoals(Goals(run: 3, strength: 3), from: at(27, 0))
         l.add(pay(nil, at(23)))
         let copy = try JSONDecoder().decode(Ledger.self, from: JSONEncoder().encode(l))
         XCTAssertEqual(copy, l)

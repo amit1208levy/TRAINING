@@ -15,7 +15,7 @@ final class LedgerFileTests: XCTestCase {
         try ledger.add(Workout(kind: .run, startedAt: now, distanceMeters: 10_010), now: now)
         ledger.add(Expense(paidAt: now, merchant: "קפה \"הפינה\"", amountText: "12.90 ₪"))
         ledger.add(Expense(paidAt: now, merchant: nil, amountText: "US$5.00"))
-        ledger.setGoals(Goals(run: 3, strength: 0), now: now)
+        ledger.setGoals(Goals(run: 3, strength: 0), from: ledger.weeks.nextWeekStart(after: now))
         return ledger
     }
 
