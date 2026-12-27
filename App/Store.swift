@@ -1,0 +1,97 @@
+import Foundation
+import Observation
+import TrainingCore
+
+/// The app's data. The screens and the Apple Pay action share it, so both
+/// always see the same money.
+@MainActor @Observable
+final class Store {
+    enum Status: Equatable {
+        case firstUse
+        case ready(Ledger)
+        /// There is saved data, but it can't be read right now.
+        case unreadable
+    }
+
+    struct NotSetUp: Error {}
+
+    static let shared = Store(file: LedgerFile(in: .applicationSupportDirectory))
+
+    private(set) var status = Status.firstUse
+    /// The moment the screens show.
+    private(set) var now = Date.now
+    /// Set when a change made on the screen could not be saved.
+    var saveFailed = false
+
+    @ObservationIgnored private let file: LedgerFile
+
+    init(file: LedgerFile) {
+        self.file = file
+        load()
+    }
+
+    func load() {
+        do {
+            status = try file.load().map { .ready($0) } ?? .firstUse
+        } catch {
+            status = .unreadable
+        }
+        now = .now
+    }
+
+    /// Called when the app opens and when a new day starts.
+    func refresh() {
+        // A payment can start the app before the phone was first unlocked, when files can't be opened yet.
+        if status == .unreadable { load() } else { now = .now }
+    }
+
+    func start(goals: Goals, pay: PayRules) {
+        save(Ledger(goals: goals, pay: pay))
+    }
+
+    /// Keeps the unreadable data under another name and starts over.
+    func startOver() {
+        do {
+            try file.setAside()
+            status = .firstUse
+        } catch {
+            saveFailed = true
+        }
+    }
+
+    /// Changes the ledger and saves it. If saving fails nothing changes, so
+    /// what the screens show is always also on the device.
+    @discardableResult
+    func update<Result>(_ change: (inout Ledger) throws -> Result) throws -> Result {
+        if status == .unreadable { load() }
+        if status == .unreadable { throw LedgerFile.Problem.unreadable }
+        guard case .ready(var ledger) = status else { throw NotSetUp() }
+        let result = try change(&ledger)
+        try file.save(ledger)
+        status = .ready(ledger)
+        now = .now
+        return result
+    }
+
+    /// For changes made on the screen: a failure is shown there. Returns whether it was saved.
+    @discardableResult
+    func change(_ change: (inout Ledger) -> Void) -> Bool {
+        do {
+            try update(change)
+            return true
+        } catch {
+            saveFailed = true
+            return false
+        }
+    }
+
+    private func save(_ ledger: Ledger) {
+        do {
+            try file.save(ledger)
+            status = .ready(ledger)
+            now = .now
+        } catch {
+            saveFailed = true
+        }
+    }
+}

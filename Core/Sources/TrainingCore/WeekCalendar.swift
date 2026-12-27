@@ -26,9 +26,13 @@ public struct WeekCalendar: Codable, Equatable, Sendable {
         return calendar.startOfDay(for: calendar.date(byAdding: .day, value: -back, to: day) ?? day)
     }
 
+    public func nextWeekStart(after date: Date) -> Date { day(7, after: weekStart(of: date)) }
+
+    /// The seven midnights of a week.
+    func days(ofWeekStarting start: Date) -> [Date] { (0..<7).map { day($0, after: start) } }
+
     /// Counts calendar days rather than hours, so clock changes do not matter.
-    public func nextWeekStart(after date: Date) -> Date {
-        let start = weekStart(of: date)
-        return calendar.date(byAdding: .day, value: 7, to: start) ?? start.addingTimeInterval(7 * 86_400)
+    private func day(_ count: Int, after start: Date) -> Date {
+        calendar.date(byAdding: .day, value: count, to: start) ?? start.addingTimeInterval(Double(count) * 86_400)
     }
 }

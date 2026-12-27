@@ -98,6 +98,19 @@ final class LedgerTests: XCTestCase {
         }
     }
 
+    func testWorkoutsOfTheWeek() throws {
+        var l = ledger(run: 1, strength: 1)
+        try l.add(run(at(19)), now: at(19, 13))
+        for (day, kind) in [(23, WorkoutKind.run), (20, .strength), (22, .run)] {
+            try l.add(Workout(kind: kind, startedAt: at(day), distanceMeters: 5000), now: at(24))
+        }
+        let s = l.summary(now: at(24))
+        XCTAssertEqual(s.workouts.map(\.workout.startedAt), [at(20), at(22), at(23)], "in the order they were done")
+        XCTAssertEqual(s.workouts.map(\.amount), [4000, 4000, 6000])
+        XCTAssertEqual(s.workouts.map(\.hasBonus), [false, false, true])
+        XCTAssertEqual(s.earned, 14_000)
+    }
+
     // MARK: Amounts
 
     func testDistancePayRoundsOnce() throws {
@@ -149,6 +162,7 @@ final class LedgerTests: XCTestCase {
         try l.add(run(at(20)), now: at(20, 13))
         l.setGoals(Goals(run: 1, strength: 0), now: at(21))
         XCTAssertEqual(try l.add(run(at(22)), now: at(22, 13)), 4000, "lowering the goal midweek gives no bonus")
+        XCTAssertEqual(l.chosenGoals, Goals(run: 1, strength: 0))
         XCTAssertEqual(l.goals(at: at(26, 23, 59)).run, 2)
         XCTAssertEqual(l.goals(at: at(27, 0, 0)).run, 1)
         l.setGoals(Goals(run: 5, strength: 1), now: at(23))
@@ -165,10 +179,49 @@ final class LedgerTests: XCTestCase {
         XCTAssertNil(kiosk.amount)
         l.add(kiosk)
         XCTAssertEqual(l.summary(now: at(25)).balance, 0)
-        XCTAssertFalse(l.setAmount(0, forExpense: kiosk.id))
+        for bad in [-1, 10_000_001] { XCTAssertFalse(l.setAmount(bad, forExpense: kiosk.id)) }
         XCTAssertFalse(l.setAmount(500, forExpense: UUID()))
         XCTAssertTrue(l.setAmount(1250, forExpense: kiosk.id))
         XCTAssertEqual(l.summary(now: at(25)).balance, -1250)
+        XCTAssertTrue(l.setAmount(0, forExpense: kiosk.id), "the payment did not go through")
+        XCTAssertEqual(l.summary(now: at(25)).balance, 0)
+        XCTAssertEqual(l.summary(now: at(25)).expenses.first?.amount, 0, "corrected, so it no longer waits")
+    }
+
+    func testPaymentFromShortcuts() {
+        let paid = Expense(paidAt: at(20), merchant: "  קפה הפינה ", amountText: "\u{200F}12.90 \u{200F}₪")
+        XCTAssertEqual(paid.merchant, "קפה הפינה")
+        XCTAssertEqual(paid.amount, 1290)
+        XCTAssertNil(paid.unreadAmount)
+
+        let abroad = Expense(paidAt: at(20), merchant: nil, amountText: "US$5.00\n")
+        XCTAssertEqual(abroad.merchant, "")
+        XCTAssertNil(abroad.amount)
+        XCTAssertEqual(abroad.unreadAmount, "US$5.00")
+
+        for (text, unread) in [(nil, nil), ("", nil), ("0.00 ₪", "0.00 ₪")] as [(String?, String?)] {
+            let expense = Expense(paidAt: at(20), merchant: "קפה", amountText: text)
+            XCTAssertNil(expense.amount)
+            XCTAssertEqual(expense.unreadAmount, unread)
+        }
+    }
+
+    func testExpensesOfTheWeek() {
+        var l = ledger()
+        let old = pay(nil, at(16)), first = pay(1600, at(20, 9)), second = pay(500, at(20, 18)), last = pay(4700, at(26, 23, 59))
+        for expense in [first, old, pay(9900, at(17)), last, second] { l.add(expense) }
+
+        var s = l.summary(now: at(26, 23, 59))
+        XCTAssertEqual(s.expenses, [last, second, first, old], "newest first, with the older one that has no amount")
+        XCTAssertEqual(s.spentByDay.map(\.spent), [2100, 0, 0, 0, 0, 0, 4700])
+        XCTAssertEqual(s.spentByDay.map(\.day), (20...26).map { at($0, 0) })
+        XCTAssertEqual(s.lastDay, at(26, 0))
+        XCTAssertEqual(s.spent, 6800)
+
+        l.setAmount(300, forExpense: old.id)
+        s = l.summary(now: at(26, 23, 59))
+        XCTAssertEqual(s.expenses, [last, second, first])
+        XCTAssertEqual([s.carriedOver, s.spent], [-10_200, 6800], "it belongs to the week it was paid in")
     }
 
     func testMerchantIsCleaned() {
@@ -235,6 +288,7 @@ final class LedgerTests: XCTestCase {
             let start = at(day, 0, month: month)
             for offset in 0..<7 { XCTAssertEqual(weeks.weekStart(of: at(day + offset, 23, 59, month: month)), start) }
             XCTAssertEqual(weeks.nextWeekStart(after: start), at(day + 7, 0, month: month))
+            XCTAssertEqual(ledger().summary(now: at(day + 6, month: month)).spentByDay.map(\.day), (0..<7).map { at(day + $0, 0, month: month) })
         }
     }
 
