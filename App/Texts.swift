@@ -43,6 +43,29 @@ extension Goals {
     }
 }
 
+extension PayRules {
+    /// "20 ₪ לק״מ", "100 ₪"
+    func text(for kind: WorkoutKind) -> String {
+        switch (kind, run) {
+        case (.strength, _): shekels(strength)
+        case (.run, .fixed(let amount)): shekels(amount)
+        case (.run, .perKilometer(let amount)): "\(shekels(amount)) לק״מ"
+        }
+    }
+}
+
+extension BudgetPlan.Split {
+    var title: String {
+        switch self {
+        case .even: "אותו סכום לכל אימון"
+        case .halves: "חצי לריצות, חצי לכוח"
+        case .little: "קצת יותר"
+        case .more: "יותר"
+        case .much: "הרבה יותר"
+        }
+    }
+}
+
 extension WeekSummary {
     /// The line under a goal.
     func note(for kind: WorkoutKind) -> String {

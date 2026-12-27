@@ -50,8 +50,8 @@ final class Store {
         if status == .unreadable { load() } else { now = .now }
     }
 
-    func start(goals: Goals, pay: PayRules) {
-        save(Ledger(goals: goals, pay: pay))
+    func start(plan: BudgetPlan) {
+        save(Ledger(plan: plan))
     }
 
     /// Keeps the unreadable data under another name and starts over.
