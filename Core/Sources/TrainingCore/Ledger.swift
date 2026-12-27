@@ -186,6 +186,35 @@ public struct Ledger: Codable, Equatable, Sendable {
 
     public mutating func add(_ expense: Expense) { expenses.append(expense) }
 
+    /// Adds a payment typed in by hand. Returns false if it is dated after `now`,
+    /// or is an Apple Pay payment, which is recorded with `add`.
+    @discardableResult
+    public mutating func addTyped(_ expense: Expense, now: Date) -> Bool {
+        guard expense.isManual, expense.paidAt <= now, !expenses.contains(where: { $0.id == expense.id }) else { return false }
+        expenses.append(expense)
+        return true
+    }
+
+    /// Replaces a payment typed in by hand. Apple Pay payments only take a typed amount,
+    /// with `setAmount`. Returns false if there is no such payment typed in by hand, or
+    /// the new one is dated after `now`.
+    @discardableResult
+    public mutating func replace(_ expense: Expense, now: Date) -> Bool {
+        guard expense.isManual, expense.paidAt <= now,
+              let index = expenses.firstIndex(where: { $0.id == expense.id && $0.isManual }) else { return false }
+        expenses[index] = expense
+        return true
+    }
+
+    /// Takes out a payment typed in by hand. Apple Pay payments stay, so the list
+    /// shows every one of them; one that did not go through gets the amount zero.
+    @discardableResult
+    public mutating func remove(expense id: UUID) -> Bool {
+        guard let index = expenses.firstIndex(where: { $0.id == id && $0.isManual }) else { return false }
+        expenses.remove(at: index)
+        return true
+    }
+
     /// Fills in or corrects an amount. Zero is for a payment that did not go
     /// through. Returns false if the amount is not valid.
     @discardableResult

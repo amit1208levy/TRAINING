@@ -67,8 +67,9 @@ public enum OverspendPolicy: String, Codable, CaseIterable, Sendable {
     case stopAtZero
 }
 
-/// An Apple Pay payment. `amount` is nil when the payment arrived without a
-/// usable amount; it does not count until someone fills it in.
+/// A payment: one Apple Pay recorded by itself, or one typed in by hand.
+/// `amount` is nil when an Apple Pay payment arrived without a usable amount;
+/// it does not count until someone fills it in.
 public struct Expense: Codable, Equatable, Identifiable, Sendable {
     /// Whether a typed amount was missing before, or replaced the one that arrived.
     public enum TypedAmount: String, Codable, Sendable { case added, corrected }
@@ -84,24 +85,37 @@ public struct Expense: Codable, Equatable, Identifiable, Sendable {
     public let unreadAmount: String?
     /// Nil while the amount is the one that arrived with the payment.
     public internal(set) var typedAmount: TypedAmount?
+    /// How it was paid. Nil for Apple Pay, as in files from before payments could be typed in.
+    public let method: PaymentMethod?
+
+    /// Typed in by hand rather than recorded from Apple Pay.
+    public var isManual: Bool { method != nil }
 
     public init(id: UUID = UUID(), paidAt: Date, merchant: String, amount: Agorot?) {
-        self.init(id: id, paidAt: paidAt, merchant: merchant, amount: amount, unreadAmount: nil)
+        self.init(id: id, paidAt: paidAt, merchant: merchant, amount: amount, unreadAmount: nil, method: nil)
     }
 
     /// A payment as Shortcuts passes it on, with the amount as text.
     public init(paidAt: Date, merchant: String?, amountText: String?) {
         let amount = amountText.flatMap(agorot(from:)).flatMap { $0 > 0 ? $0 : nil }
         let unread = amount == nil ? Self.clean(amountText ?? "") : ""
-        self.init(id: UUID(), paidAt: paidAt, merchant: merchant ?? "", amount: amount, unreadAmount: unread.isEmpty ? nil : unread)
+        self.init(id: UUID(), paidAt: paidAt, merchant: merchant ?? "", amount: amount, unreadAmount: unread.isEmpty ? nil : unread, method: nil)
     }
 
-    private init(id: UUID, paidAt: Date, merchant: String, amount: Agorot?, unreadAmount: String?) {
+    /// A payment typed in by hand, such as a transfer in Bit. Nil when the
+    /// amount is not between one agora and `maxAmount`.
+    public init?(id: UUID = UUID(), paidAt: Date, title: String, amount: Agorot, method: PaymentMethod) {
+        guard (1...Self.maxAmount).contains(amount) else { return nil }
+        self.init(id: id, paidAt: paidAt, merchant: title, amount: amount, unreadAmount: nil, method: method)
+    }
+
+    private init(id: UUID, paidAt: Date, merchant: String, amount: Agorot?, unreadAmount: String?, method: PaymentMethod?) {
         self.id = id
         self.paidAt = paidAt
         self.merchant = Self.clean(merchant)
         self.amount = amount.flatMap { (1...Self.maxAmount).contains($0) ? $0 : nil }
         self.unreadAmount = unreadAmount
+        self.method = method
     }
 
     private static func clean(_ text: String) -> String {
@@ -109,4 +123,9 @@ public struct Expense: Codable, Equatable, Identifiable, Sendable {
         let words = visible.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return String(words.prefix(maxTextLength))
     }
+}
+
+/// How a payment typed in by hand was made. Apple Pay payments are recorded by themselves.
+public enum PaymentMethod: String, Codable, CaseIterable, Sendable {
+    case bit, cash, transfer, card, other
 }
