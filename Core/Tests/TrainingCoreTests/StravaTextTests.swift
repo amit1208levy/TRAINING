@@ -68,6 +68,7 @@ final class StravaTextTests: XCTestCase {
     func testDateFormats() {
         let evening = at(2026, 12, 24, 20, 10)
         for text in ["December 24, 2026 at 8:10 PM", "Dec 24, 2026 at 8:10 PM", "DECEMBER 24 2026 at 8:10PM", "December 24, 2026 at 8.10 p.m.",
+                     "December 24. 2026 at 8:10 PM", "December24,2026 at8:10 PM", "24December2026 at 20:10",
                      "24 December 2026 at 20:10", "24 Dec 2026, 20:10", "Decernber 24, 2026 at 8:10 PM · Amsterdam", "December 24, 2026 at 20:10 Amsterdam"] {
             XCTAssertEqual(read(gym(date: text)).startedAt, evening, text)
         }

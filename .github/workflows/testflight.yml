@@ -1,7 +1,7 @@
 name: iOS build and TestFlight
 
-# Pull requests: build and sign the app (no upload) to check that it works.
-# Push to main or a manual run: build, sign and upload to TestFlight.
+# Pull requests: build, test and sign the app (no upload) to check that it works.
+# Push to main or a manual run: build, test, sign and upload to TestFlight.
 # Only changes to the app, its build setup or this workflow start a build;
 # documentation-only changes (CLAUDE.md, README.md) do not.
 on:
@@ -20,6 +20,7 @@ on:
       - "App/**"
       - "Core/Package.swift"
       - "Core/Sources/**"
+      - "Core/Tests/ScreenshotReaderTests/**"
       - "Config/**"
       - "project.yml"
       - "scripts/**"
@@ -118,6 +119,13 @@ jobs:
             APP_DISPLAY_NAME="$APP_NAME" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             CODE_SIGNING_ALLOWED=NO
+
+      # Reading screenshots uses Apple's Vision, so its tests need a Mac. They
+      # also run when the app did not build, so one run shows both results: Mac
+      # machines are slow to get. Nothing is uploaded unless both passed.
+      - name: Test
+        if: ${{ !cancelled() }}
+        run: swift test --package-path Core
 
       - name: Sign and ${{ env.DESTINATION }}
         env:
