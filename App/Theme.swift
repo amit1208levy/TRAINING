@@ -32,7 +32,7 @@ enum Palette {
     static let sageDeep = Color(hex: 0x93AD7D)
     static let rose = Color(hex: 0xEBB2A2)
     static let error = Color(hex: 0xF0907A)
-    /// The dashes of the road, when the light passes over them.
+    /// The light of the road: the ring at the goal and the line to its sign.
     static let road = Color(hex: 0xFFF3D6)
 
     // Edges.
