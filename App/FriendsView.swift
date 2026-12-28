@@ -136,7 +136,7 @@ struct FriendsView: View {
         }
         .rise(0.2)
 
-        let feed = group.feed(now: now)
+        let feed = group.feed(limit: 15, now: now)
         TitledSection("מה קרה בקבוצה") {
             if feed.isEmpty {
                 Text("עוד אין אימונים בקבוצה.")
@@ -370,7 +370,8 @@ private struct FeedRow: View {
         HStack(spacing: 16) {
             KindIcon(kind: item.workout.kind)
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(item.isMe ? "אני" : item.name) · \(what)")
+                // Verbatim: as a format, the name and the workout are each set apart and read left to right.
+                Text(verbatim: "\(item.isMe ? "אני" : item.name) · \(what)")
                     .font(.callout)
                     .foregroundStyle(Palette.ink)
                 Text(weeks.fullDay(item.workout.startedAt))
