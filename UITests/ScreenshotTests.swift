@@ -10,7 +10,8 @@ final class ScreenshotTests: XCTestCase {
         continueAfterFailure = true
         // The light in the pictures follows the clock, so it is set here.
         // -offline: the simulator has no iCloud, so the friends are made up (App/SampleData.swift).
-        app.launchArguments += ["-AppleLanguages", "(he)", "-AppleLocale", "he_IL", "-light", "evening", "-offline"]
+        // The light stays last: testEveryLight replaces it.
+        app.launchArguments += ["-AppleLanguages", "(he)", "-AppleLocale", "he_IL", "-offline", "-light", "evening"]
     }
 
     /// A fresh install, with nothing in it yet.
@@ -162,7 +163,7 @@ final class ScreenshotTests: XCTestCase {
         app.launchArguments += ["-sampleData", "-sampleWorkout"]
         app.launch()
         waitForWeek()
-        app.buttons["אימון חדש"].tap()
+        openNewWorkout()
         let add = app.buttons["הוספת האימון"]
         XCTAssertTrue(add.waitForExistence(timeout: 10), "The run was not shown")
         sleep(2)
@@ -177,7 +178,7 @@ final class ScreenshotTests: XCTestCase {
         app.launchArguments += ["-sampleData", "-sampleOldWorkout"]
         app.launch()
         waitForWeek()
-        app.buttons["אימון חדש"].tap()
+        openNewWorkout()
         sleep(3)
         shot("29-new-workout-rejected")
     }
@@ -216,6 +217,14 @@ final class ScreenshotTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         sleep(1)
         shot("21-settings-new-budget")
+    }
+
+    /// The + of the bar. A system alert that comes up at the same moment can
+    /// take the first tap, so it is tapped again if the window did not open.
+    private func openNewWorkout() {
+        let add = app.buttons["אימון חדש"]
+        add.tap()
+        if !app.buttons["סגירה"].waitForExistence(timeout: 4) { add.tap() }
     }
 
     /// The settings open over the screens from the ⋯ at their top.

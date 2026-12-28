@@ -155,6 +155,18 @@ jobs:
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
 
+      # The app opens iCloud when it starts, and without the entitlement it would
+      # close at once. A pull request run keeps the signed app, so it is checked there.
+      - name: Check the iCloud entitlement
+        if: ${{ env.DESTINATION == 'export' }}
+        run: |
+          unzip -q -o "$RUNNER_TEMP"/export/*.ipa -d "$RUNNER_TEMP/ipa"
+          if ! codesign -d --entitlements - "$RUNNER_TEMP"/ipa/Payload/*.app 2>/dev/null | grep -q "iCloud.com.amitlevy.training"; then
+            echo "::error::The signed app has no iCloud entitlement."
+            exit 1
+          fi
+          echo "The signed app has the iCloud entitlement."
+
       - name: Summary
         run: |
           if [ "$DESTINATION" = "upload" ]; then
