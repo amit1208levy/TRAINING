@@ -35,6 +35,9 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_STYLE: Automatic
+        # iCloud, for the group of friends. The archive for TestFlight is made
+        # unsigned, so CI signs it with these before exporting (see testflight.yml).
+        CODE_SIGN_ENTITLEMENTS: Config/TrainingApp.entitlements
     scheme:
       testTargets:
         - TrainingUITests

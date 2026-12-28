@@ -30,6 +30,49 @@ enum SampleData {
         return Workout(kind: .run, startedAt: start, distanceMeters: 5000)
     }
 
+    /// The screenshots are taken in a simulator with no iCloud, so the friends
+    /// are made up there too: a group with -sampleData, none without it.
+    static var isOffline: Bool { ProcessInfo.processInfo.arguments.contains("-offline") }
+
+    /// A group of four, this week halfway through, for the screenshots.
+    static func friends(now: Date) -> FriendsGroup? {
+        guard ProcessInfo.processInfo.arguments.contains("-sampleData") else { return nil }
+        let weeks = WeekCalendar()
+        let calendar = weeks.calendar
+        let thisWeek = weeks.weekStart(of: now)
+        func passed(_ part: Double) -> Date {
+            thisWeek.addingTimeInterval((now.timeIntervalSince(thisWeek) * part / 60).rounded(.down) * 60)
+        }
+        func lastWeek(_ day: Int, _ hour: Int) -> Date {
+            let start = calendar.date(byAdding: .day, value: day - 7, to: thisWeek) ?? thisWeek
+            return calendar.date(bySettingHour: hour, minute: 15, second: 0, of: start) ?? start
+        }
+        func friend(_ id: String, _ name: String, goals: Goals, streak: Int, _ workouts: [SharedWorkout]) -> Member? {
+            let done = Dictionary(grouping: workouts.filter { $0.startedAt >= thisWeek }) { $0.kind }.mapValues(\.count)
+            let met = WorkoutKind.allCases.allSatisfy { done[$0, default: 0] >= goals[$0] }
+            return SharedProgress(name: name, weekStart: thisWeek, goals: goals, goalsAreMet: met, streak: streak,
+                                  workouts: workouts, updatedAt: now).map { Member(id: id, progress: $0, isMe: false) }
+        }
+        let me = ledger(now: now).sharedProgress(name: "דניאל", now: now).map { Member(id: "me", progress: $0, isMe: true) }
+        let members = [
+            me,
+            friend("noa", "נועה", goals: Goals(run: 2, strength: 1), streak: 6, [
+                SharedWorkout(kind: .run, startedAt: lastWeek(1, 6), distanceMeters: 7200),
+                SharedWorkout(kind: .run, startedAt: passed(0.15), distanceMeters: 8400),
+                SharedWorkout(kind: .strength, startedAt: passed(0.5)),
+                SharedWorkout(kind: .run, startedAt: passed(0.85), distanceMeters: 5100),
+            ]),
+            friend("yoav", "יואב", goals: Goals(run: 3, strength: 0), streak: 1, [
+                SharedWorkout(kind: .run, startedAt: lastWeek(4, 19), distanceMeters: 10_000),
+                SharedWorkout(kind: .run, startedAt: passed(0.4), distanceMeters: 12_300),
+            ]),
+            friend("maya", "מאיה", goals: Goals(run: 1, strength: 2), streak: 0, [
+                SharedWorkout(kind: .strength, startedAt: passed(0.65)),
+            ]),
+        ].compactMap { $0 }
+        return FriendsGroup(members: members, weeks: weeks)
+    }
+
     /// A file with the sample data in a new folder, when the app was opened with
     /// -sampleData. The data on the device is not touched.
     static func file() -> LedgerFile? {
