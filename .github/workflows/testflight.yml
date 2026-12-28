@@ -161,8 +161,10 @@ jobs:
         if: ${{ failure() }}
         run: |
           find "$TMPDIR" /var/folders -name "*.xcdistributionlogs" -maxdepth 4 2>/dev/null | while read -r logs; do
-            grep -hiE "error|fail|denied|forbidden|not allowed|capabilit|container|profile" "$logs"/*.log 2>/dev/null \
-              | grep -viE "bearer|authorization|token|jwt|eyJ" | cut -c1-400 | sort -u | head -80
+            ls "$logs"
+            # The lines around each failure, in the order they were written.
+            grep -rhiE -B4 -A12 "authentication|failed|error domain|statusCode|\"status\" : \"4" "$logs" 2>/dev/null \
+              | grep -viE "bearer|authorization|token|jwt|eyJ|\"(related|self)\"" | cut -c1-300 | head -150
           done
 
       # The app opens iCloud when it starts, and without the entitlement it would
