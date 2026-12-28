@@ -155,6 +155,16 @@ jobs:
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
 
+      # Xcode's own log of a failed export says why, where its one line does not.
+      # Only lines that name an error are shown, and nothing that looks like a key.
+      - name: Show why the export failed
+        if: ${{ failure() }}
+        run: |
+          find "$TMPDIR" /var/folders -name "*.xcdistributionlogs" -maxdepth 4 2>/dev/null | while read -r logs; do
+            grep -hiE "error|fail|denied|forbidden|not allowed|capabilit|container|profile" "$logs"/*.log 2>/dev/null \
+              | grep -viE "bearer|authorization|token|jwt|eyJ" | cut -c1-400 | sort -u | head -80
+          done
+
       # The app opens iCloud when it starts, and without the entitlement it would
       # close at once. A pull request run keeps the signed app, so it is checked there.
       - name: Check the iCloud entitlement
