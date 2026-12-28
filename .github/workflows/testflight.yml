@@ -119,6 +119,11 @@ jobs:
             APP_DISPLAY_NAME="$APP_NAME" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             CODE_SIGNING_ALLOWED=NO
+          # Unsigned, the archive has no entitlements, and the export would sign it
+          # without iCloud. Signing it locally first keeps them for the export.
+          codesign --force --sign - --timestamp=none \
+            --entitlements Config/TrainingApp.entitlements \
+            "$RUNNER_TEMP/TrainingApp.xcarchive/Products/Applications/TrainingApp.app"
 
       # Reading screenshots uses Apple's Vision, so its tests need a Mac. They
       # also run when the app did not build, so one run shows both results: Mac
@@ -140,6 +145,7 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :teamID string $APPLE_TEAM_ID" "$plist"
           /usr/libexec/PlistBuddy -c "Add :uploadSymbols bool true" "$plist"
           /usr/libexec/PlistBuddy -c "Add :manageAppVersionAndBuildNumber bool false" "$plist"
+          /usr/libexec/PlistBuddy -c "Add :iCloudContainerEnvironment string Production" "$plist"
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/TrainingApp.xcarchive" \
             -exportOptionsPlist "$plist" \
