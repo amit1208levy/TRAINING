@@ -9,7 +9,8 @@ final class ScreenshotTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = true
         // The light in the pictures follows the clock, so it is set here.
-        app.launchArguments += ["-AppleLanguages", "(he)", "-AppleLocale", "he_IL", "-light", "evening"]
+        // -offline: the simulator has no iCloud, so the friends are made up (App/SampleData.swift).
+        app.launchArguments += ["-AppleLanguages", "(he)", "-AppleLocale", "he_IL", "-light", "evening", "-offline"]
     }
 
     /// A fresh install, with nothing in it yet.
@@ -34,6 +35,10 @@ final class ScreenshotTests: XCTestCase {
 
         tab("הוצאות")
         shot("04-expenses")
+
+        tab("חברים")
+        shot("37-friends-empty")
+        tab("הוצאות")
 
         openSettings()
         shot("05-settings")
@@ -96,6 +101,19 @@ final class ScreenshotTests: XCTestCase {
         sleep(1)
         budget()
         closeSettings()
+
+        // The friends' tab, before the payments: one of them mentions friends too.
+        let friends = app.buttons["חברים"]
+        if friends.waitForExistence(timeout: 5) {
+            friends.tap()
+            sleep(3)
+            shot("35-friends")
+            app.swipeUp()
+            sleep(1)
+            shot("36-friends-scrolled")
+            app.buttons["השבוע"].tap()
+            sleep(2)
+        }
 
         tab("הוצאות")
         shot("15-expenses-data")
