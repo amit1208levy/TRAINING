@@ -1,8 +1,8 @@
 import SwiftUI
 import TrainingCore
 
-/// The two screens, with the bar that switches between them. The settings
-/// open from the ⋯ at the top of both.
+/// The three screens, with the bar that switches between them. The settings
+/// open from the ⋯ at the top of each.
 struct MainView: View {
     let ledger: Ledger
 
@@ -23,6 +23,8 @@ struct MainView: View {
                     WeekView(ledger: ledger, summary: summary, history: ledger.history(now: store.now), weeks: ledger.weeks, now: store.now)
                 case .expenses:
                     ExpensesView(summary: summary, weeks: ledger.weeks, now: store.now, isConnected: isConnected)
+                case .friends:
+                    FriendsView(ledger: ledger, now: store.now)
                 }
             }
             .transition(.opacity)
@@ -53,6 +55,13 @@ struct MainView: View {
         .task(id: AlertsKey(ledger: ledger, week: ledger.weeks.weekStart(of: store.now))) {
             await Notifier.schedule(for: ledger)
         }
+        // What the group sees follows every change, and a new week.
+        .task(id: AlertsKey(ledger: ledger, week: ledger.weeks.weekStart(of: store.now))) {
+            await Friends.shared.sync(ledger, now: .now)
+        }
+        // A link to a group was opened.
+        .onChange(of: Friends.shared.invitesOpened) { screen = .friends }
+        .onAppear { if Friends.shared.pendingInvite != nil { screen = .friends } }
     }
 }
 
@@ -63,12 +72,13 @@ private struct AlertsKey: Equatable {
 
 struct BottomBar: View {
     enum Screen: CaseIterable {
-        case week, expenses
+        case week, expenses, friends
 
         var title: LocalizedStringKey {
             switch self {
             case .week: "השבוע"
             case .expenses: "הוצאות"
+            case .friends: "חברים"
             }
         }
 
@@ -76,6 +86,7 @@ struct BottomBar: View {
             switch self {
             case .week: "house"
             case .expenses: "creditcard"
+            case .friends: "person.2"
             }
         }
     }

@@ -68,6 +68,10 @@ xcodebuild archive -quiet \
   APP_DISPLAY_NAME="$APP_NAME" \
   CURRENT_PROJECT_VERSION="$BUILD" \
   CODE_SIGNING_ALLOWED=NO
+# Keeps the iCloud entitlements for the export (as in testflight.yml).
+codesign --force --sign - --timestamp=none \
+  --entitlements Config/TrainingApp.entitlements \
+  "$WORK/TrainingApp.xcarchive/Products/Applications/TrainingApp.app"
 
 say "חותם ומעלה ל-TestFlight"
 plist="$WORK/ExportOptions.plist"
@@ -77,6 +81,7 @@ plist="$WORK/ExportOptions.plist"
 /usr/libexec/PlistBuddy -c "Add :teamID string $TEAM_ID" "$plist"
 /usr/libexec/PlistBuddy -c "Add :uploadSymbols bool true" "$plist"
 /usr/libexec/PlistBuddy -c "Add :manageAppVersionAndBuildNumber bool false" "$plist"
+/usr/libexec/PlistBuddy -c "Add :iCloudContainerEnvironment string Production" "$plist"
 xcodebuild -exportArchive -quiet \
   -archivePath "$WORK/TrainingApp.xcarchive" \
   -exportOptionsPlist "$plist" \

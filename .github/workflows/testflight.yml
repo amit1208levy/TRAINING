@@ -119,6 +119,11 @@ jobs:
             APP_DISPLAY_NAME="$APP_NAME" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             CODE_SIGNING_ALLOWED=NO
+          # Unsigned, the archive has no entitlements, and the export would sign it
+          # without iCloud. Signing it locally first keeps them for the export.
+          codesign --force --sign - --timestamp=none \
+            --entitlements Config/TrainingApp.entitlements \
+            "$RUNNER_TEMP/TrainingApp.xcarchive/Products/Applications/TrainingApp.app"
 
       # Reading screenshots uses Apple's Vision, so its tests need a Mac. They
       # also run when the app did not build, so one run shows both results: Mac
@@ -140,6 +145,7 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :teamID string $APPLE_TEAM_ID" "$plist"
           /usr/libexec/PlistBuddy -c "Add :uploadSymbols bool true" "$plist"
           /usr/libexec/PlistBuddy -c "Add :manageAppVersionAndBuildNumber bool false" "$plist"
+          /usr/libexec/PlistBuddy -c "Add :iCloudContainerEnvironment string Production" "$plist"
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/TrainingApp.xcarchive" \
             -exportOptionsPlist "$plist" \
@@ -148,6 +154,32 @@ jobs:
             -authenticationKeyPath "$ASC_KEY_PATH" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      # Xcode's own log of a failed export says why, where its one line does not.
+      # Only lines that name an error are shown, and nothing that looks like a key.
+      - name: Show why the export failed
+        if: ${{ failure() }}
+        run: |
+          find "$TMPDIR" /var/folders -name "*.xcdistributionlogs" -maxdepth 4 2>/dev/null | while read -r logs; do
+            # Which requests Xcode sent to Apple, and how each was answered.
+            grep -hE "Request|Response|https://|statusCode|\"status\"|\"detail\"" "$logs"/IDEDistributionProvisioning.log 2>/dev/null \
+              | grep -viE "bearer|authorization|token|jwt|eyJ|\"(related|self)\"" | sed -E 's/[?].*//' | cut -c1-250 | head -120
+            # The lines around each failure, in the order they were written.
+            grep -rhiE -B4 -A12 "authentication|failed|error domain|statusCode|\"status\" : \"4" "$logs" 2>/dev/null \
+              | grep -viE "bearer|authorization|token|jwt|eyJ|\"(related|self)\"" | cut -c1-300 | head -150
+          done
+
+      # The app opens iCloud when it starts, and without the entitlement it would
+      # close at once. A pull request run keeps the signed app, so it is checked there.
+      - name: Check the iCloud entitlement
+        if: ${{ env.DESTINATION == 'export' }}
+        run: |
+          unzip -q -o "$RUNNER_TEMP"/export/*.ipa -d "$RUNNER_TEMP/ipa"
+          if ! codesign -d --entitlements - "$RUNNER_TEMP"/ipa/Payload/*.app 2>/dev/null | grep -q "iCloud.com.amitlevy.training"; then
+            echo "::error::The signed app has no iCloud entitlement."
+            exit 1
+          fi
+          echo "The signed app has the iCloud entitlement."
 
       - name: Summary
         run: |

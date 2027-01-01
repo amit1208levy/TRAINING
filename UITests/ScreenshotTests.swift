@@ -9,7 +9,9 @@ final class ScreenshotTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = true
         // The light in the pictures follows the clock, so it is set here.
-        app.launchArguments += ["-AppleLanguages", "(he)", "-AppleLocale", "he_IL", "-light", "evening"]
+        // -offline: the simulator has no iCloud, so the friends are made up (App/SampleData.swift).
+        // The light stays last: testEveryLight replaces it.
+        app.launchArguments += ["-AppleLanguages", "(he)", "-AppleLocale", "he_IL", "-offline", "-light", "evening"]
     }
 
     /// A fresh install, with nothing in it yet.
@@ -34,6 +36,10 @@ final class ScreenshotTests: XCTestCase {
 
         tab("הוצאות")
         shot("04-expenses")
+
+        tab("חברים")
+        shot("37-friends-empty")
+        tab("הוצאות")
 
         openSettings()
         shot("05-settings")
@@ -97,6 +103,19 @@ final class ScreenshotTests: XCTestCase {
         budget()
         closeSettings()
 
+        // The friends' tab, before the payments: one of them mentions friends too.
+        let friends = app.buttons["חברים"]
+        if friends.waitForExistence(timeout: 5) {
+            friends.tap()
+            sleep(3)
+            shot("35-friends")
+            app.swipeUp()
+            sleep(1)
+            shot("36-friends-scrolled")
+            app.buttons["השבוע"].tap()
+            sleep(2)
+        }
+
         tab("הוצאות")
         shot("15-expenses-data")
         app.swipeUp()
@@ -144,7 +163,7 @@ final class ScreenshotTests: XCTestCase {
         app.launchArguments += ["-sampleData", "-sampleWorkout"]
         app.launch()
         waitForWeek()
-        app.buttons["אימון חדש"].tap()
+        openNewWorkout()
         let add = app.buttons["הוספת האימון"]
         XCTAssertTrue(add.waitForExistence(timeout: 10), "The run was not shown")
         sleep(2)
@@ -159,7 +178,7 @@ final class ScreenshotTests: XCTestCase {
         app.launchArguments += ["-sampleData", "-sampleOldWorkout"]
         app.launch()
         waitForWeek()
-        app.buttons["אימון חדש"].tap()
+        openNewWorkout()
         sleep(3)
         shot("29-new-workout-rejected")
     }
@@ -198,6 +217,14 @@ final class ScreenshotTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         sleep(1)
         shot("21-settings-new-budget")
+    }
+
+    /// The + of the bar. A system alert that comes up at the same moment can
+    /// take the first tap, so it is tapped again if the window did not open.
+    private func openNewWorkout() {
+        let add = app.buttons["אימון חדש"]
+        add.tap()
+        if !app.buttons["סגירה"].waitForExistence(timeout: 4) { add.tap() }
     }
 
     /// The settings open over the screens from the ⋯ at their top.
