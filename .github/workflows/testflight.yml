@@ -42,7 +42,7 @@ jobs:
       DESTINATION: ${{ github.event_name == 'pull_request' && 'export' || 'upload' }}
       BUILD_NUMBER: ${{ github.run_number }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check secrets
         env:
